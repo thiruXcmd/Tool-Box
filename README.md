@@ -30,7 +30,7 @@ It's a React app you can run locally or host as plain static files. It also inst
 
 ## Quick start
 
-You need a recent Node.js (20 or newer) and npm.
+You need a recent version of Node.js and npm.
 
 ```bash
 git clone https://github.com/thiruXcmd/Tool-Box.git
@@ -117,7 +117,7 @@ scripts/       asset copying and icon generation
 tests/         Playwright specs (unit tests sit next to the code)
 ```
 
-To add a tool, add an entry to `src/constants/tools.js` and wire its component in `src/tools/registry.jsx`. The workspaces test will tell you if a tool isn't placed in a workspace group.
+To add a tool, add an entry to `src/constants/tools.js` and wire its component in `src/tools/registry.jsx`. If it belongs to PDF or Image and isn't listed in `src/constants/workspaces.js`, it lands in a "More" group in the workspace until you place it.
 
 ## Built with
 
