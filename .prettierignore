@@ -1,0 +1,8 @@
+dist
+dist-server-test
+node_modules
+public
+test-results
+playwright-report
+tests/.fixtures
+package-lock.json

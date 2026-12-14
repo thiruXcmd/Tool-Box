@@ -1,0 +1,374 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Coral (deal 1/3, seed private-in-browser-file-tools-c5a5·0e95328a·2026-12-13·r0) · redesign: restyle
+ * nav: kept · signature: kept · states: hover, focus-visible, active, disabled
+ * axes: light/grotesk-sans/warm · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S3 R4 V3 · weakest: S, the stationery texture is left out so dark mode and 53 tool screens stay flat and fast; edges and a right-falling cast carry the material instead */
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ---------------------------------------------------------------------------
+   Semantic design tokens (Coral: warm paper, one deep coral, General Sans).
+   Components use these (bg-surface, text-ink, ...) so light/dark mode is a
+   single class switch on <html>. Both palettes are declared here; .dark only
+   points the semantic names at the night set.
+--------------------------------------------------------------------------- */
+@font-face {
+	font-family: "General Sans";
+	src: url("/fonts/general-sans-400.woff2") format("woff2");
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: "General Sans";
+	src: url("/fonts/general-sans-500.woff2") format("woff2");
+	font-weight: 500;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: "General Sans";
+	src: url("/fonts/general-sans-600.woff2") format("woff2");
+	font-weight: 600;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: "Geist Mono";
+	src: url("/fonts/geist-mono-400.woff2") format("woff2");
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+}
+
+:root {
+	/* day: graphite neutrals (a hair cool), white cards, deep coral for the one signal */
+	--bg: oklch(97.6% 0.002 265);
+	--surface: oklch(100% 0 0);
+	--surface-2: oklch(95.4% 0.003 265);
+	--surface-3: oklch(92.4% 0.004 265);
+	--ink: oklch(20.5% 0.006 265);
+	--muted: oklch(46% 0.008 265);
+	--subtle: oklch(54% 0.007 265);
+	--line: oklch(90.5% 0.004 265);
+	--line-strong: oklch(83.5% 0.005 265);
+	--accent: oklch(54% 0.165 29);
+	--accent-hover: oklch(47% 0.165 29);
+	--accent-soft: oklch(95.5% 0.025 30);
+	--accent-ink: oklch(44% 0.15 29);
+	--success: oklch(46% 0.12 150);
+	--success-soft: oklch(95% 0.035 150);
+	--danger: oklch(50% 0.19 27);
+	--danger-soft: oklch(95% 0.03 27);
+	--warning: oklch(47% 0.11 65);
+	--warning-soft: oklch(96% 0.045 85);
+	--canvas: oklch(94.6% 0.003 265);
+	--pill: oklch(21% 0.006 265);
+	--pill-ink: oklch(98% 0.002 265);
+	--glow-a: oklch(100% 0 0 / 0.95);
+	--glow-b: oklch(96% 0.004 265 / 0.7);
+	--shade: 25% 0.01 265;
+	--lit: 100% 0 0;
+	--board: oklch(21% 0.006 265);
+	--board-2: oklch(26% 0.006 265);
+	--board-line: oklch(35% 0.007 265);
+	--board-type: oklch(97% 0.002 265);
+	--board-muted: oklch(76% 0.006 265);
+	--mask-on: black;
+	--paper: oklch(100% 0 0);
+	--paper-ink: oklch(89% 0.004 265);
+	--checker-a: oklch(100% 0 0);
+	--checker-b: oklch(91% 0 0);
+
+	/* night: graphite, depth from surface steps */
+	--night-bg: oklch(17% 0.004 265);
+	--night-surface: oklch(20.5% 0.005 265);
+	--night-surface-2: oklch(24% 0.005 265);
+	--night-surface-3: oklch(28% 0.006 265);
+	--night-ink: oklch(96.5% 0.002 265);
+	--night-muted: oklch(74% 0.006 265);
+	--night-subtle: oklch(63% 0.006 265);
+	--night-line: oklch(27.5% 0.005 265);
+	--night-line-strong: oklch(36% 0.006 265);
+	--night-accent: oklch(74% 0.125 30);
+	--night-accent-hover: oklch(80% 0.11 30);
+	--night-accent-soft: oklch(30% 0.05 30);
+	--night-accent-ink: oklch(85% 0.09 30);
+	--night-success: oklch(78% 0.14 155);
+	--night-success-soft: oklch(26% 0.05 155);
+	--night-danger: oklch(74% 0.14 25);
+	--night-danger-soft: oklch(27% 0.06 25);
+	--night-warning: oklch(82% 0.13 85);
+	--night-warning-soft: oklch(28% 0.05 85);
+	--night-canvas: oklch(14% 0.004 265);
+	--night-pill: oklch(96.5% 0.002 265);
+	--night-pill-ink: oklch(20% 0.005 265);
+	--night-glow-a: oklch(40% 0.006 265 / 0.45);
+	--night-glow-b: oklch(30% 0.005 265 / 0.4);
+	--night-board: oklch(24% 0.005 265);
+	--night-board-2: oklch(28% 0.006 265);
+	--night-board-line: oklch(37% 0.006 265);
+	--night-shade: 5% 0.004 265;
+	--night-lit: 60% 0.004 265;
+
+	color-scheme: light;
+}
+
+.dark {
+	--bg: var(--night-bg);
+	--surface: var(--night-surface);
+	--surface-2: var(--night-surface-2);
+	--surface-3: var(--night-surface-3);
+	--ink: var(--night-ink);
+	--muted: var(--night-muted);
+	--subtle: var(--night-subtle);
+	--line: var(--night-line);
+	--line-strong: var(--night-line-strong);
+	--accent: var(--night-accent);
+	--accent-hover: var(--night-accent-hover);
+	--accent-soft: var(--night-accent-soft);
+	--accent-ink: var(--night-accent-ink);
+	--success: var(--night-success);
+	--success-soft: var(--night-success-soft);
+	--danger: var(--night-danger);
+	--danger-soft: var(--night-danger-soft);
+	--warning: var(--night-warning);
+	--warning-soft: var(--night-warning-soft);
+	--canvas: var(--night-canvas);
+	--pill: var(--night-pill);
+	--pill-ink: var(--night-pill-ink);
+	--glow-a: var(--night-glow-a);
+	--glow-b: var(--night-glow-b);
+	--board: var(--night-board);
+	--board-2: var(--night-board-2);
+	--board-line: var(--night-board-line);
+	--shade: var(--night-shade);
+	--lit: var(--night-lit);
+	--paper: oklch(93% 0.002 265);
+	--paper-ink: oklch(80% 0.004 265);
+	color-scheme: dark;
+}
+
+@theme inline {
+	--color-bg: var(--bg);
+	--color-surface: var(--surface);
+	--color-surface-2: var(--surface-2);
+	--color-surface-3: var(--surface-3);
+	--color-ink: var(--ink);
+	--color-muted: var(--muted);
+	--color-subtle: var(--subtle);
+	--color-line: var(--line);
+	--color-line-strong: var(--line-strong);
+	--color-accent: var(--accent);
+	--color-accent-hover: var(--accent-hover);
+	--color-accent-soft: var(--accent-soft);
+	--color-accent-ink: var(--accent-ink);
+	--color-success: var(--success);
+	--color-success-soft: var(--success-soft);
+	--color-danger: var(--danger);
+	--color-danger-soft: var(--danger-soft);
+	--color-warning: var(--warning);
+	--color-warning-soft: var(--warning-soft);
+	--color-canvas: var(--canvas);
+	--color-pill: var(--pill);
+	--color-pill-ink: var(--pill-ink);
+	--color-board: var(--board);
+	--color-board-2: var(--board-2);
+	--color-board-line: var(--board-line);
+	--color-board-type: var(--board-type);
+	--color-board-muted: var(--board-muted);
+
+	--font-sans:
+		"General Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	--font-display: "General Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	--font-mono: "Geist Mono", ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+
+	/* Controls 8px, small tiles 10px, cards 12px, large panels 16px. */
+	--radius-md: 6px;
+	--radius-lg: 8px;
+	--radius-xl: 10px;
+	--radius-2xl: 12px;
+	--radius-3xl: 16px;
+
+	/* Neutral, small and soft. Dark mode leans on surface steps instead. */
+	--shadow-soft: 0 1px 2px oklch(var(--shade) / 0.08);
+	--shadow-card:
+		inset 0 1px 0 oklch(var(--lit) / 0.07), 0 1px 2px oklch(var(--shade) / 0.05),
+		0 4px 12px -4px oklch(var(--shade) / 0.07);
+	--shadow-lift:
+		inset 0 1px 0 oklch(var(--lit) / 0.09), 0 1px 2px oklch(var(--shade) / 0.06),
+		0 12px 28px -10px oklch(var(--shade) / 0.18);
+	--shadow-pop: 0 0 0 1px oklch(var(--shade) / 0.06), 0 16px 40px -12px oklch(var(--shade) / 0.28);
+	--shadow-sheet: 0 1px 1px oklch(var(--shade) / 0.1), 0 6px 16px -6px oklch(var(--shade) / 0.22);
+
+	--color-paper: var(--paper);
+	--color-paper-ink: var(--paper-ink);
+	--ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@layer base {
+	html {
+		-webkit-font-smoothing: antialiased;
+		-moz-osx-font-smoothing: grayscale;
+		text-rendering: optimizeLegibility;
+	}
+	body {
+		@apply bg-bg text-ink font-sans;
+	}
+	::selection {
+		background: color-mix(in srgb, var(--accent) 25%, transparent);
+	}
+	:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	button:not(:disabled),
+	[role="button"]:not([aria-disabled="true"]) {
+		cursor: pointer;
+	}
+	input[type="range"] {
+		accent-color: var(--accent);
+	}
+	input[type="checkbox"],
+	input[type="radio"] {
+		accent-color: var(--accent);
+	}
+}
+
+@layer components {
+	.font-display {
+		font-family: var(--font-display);
+		font-weight: 500;
+		letter-spacing: -0.025em;
+	}
+
+	.field-input {
+		@apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-subtle transition-[border-color,box-shadow] outline-none focus:border-accent focus:ring-3 focus:ring-accent/15 disabled:opacity-60;
+	}
+
+	/* Signature: printer's crop marks around the place a sheet goes. */
+	.crop-marks {
+		position: relative;
+		--crop: color-mix(in oklch, var(--ink) 32%, transparent);
+		--crop-len: 12px;
+		--crop-gap: 6px;
+	}
+	.crop-marks::before,
+	.crop-marks::after {
+		content: "";
+		position: absolute;
+		inset: calc(-1 * (var(--crop-gap) + var(--crop-len)));
+		pointer-events: none;
+		background:
+			linear-gradient(var(--crop), var(--crop)) left calc(var(--crop-len) + var(--crop-gap)) top 0 / 1px var(--crop-len)
+				no-repeat,
+			linear-gradient(var(--crop), var(--crop)) left 0 top calc(var(--crop-len) + var(--crop-gap)) / var(--crop-len) 1px
+				no-repeat,
+			linear-gradient(var(--crop), var(--crop)) right calc(var(--crop-len) + var(--crop-gap)) top 0 / 1px
+				var(--crop-len) no-repeat,
+			linear-gradient(var(--crop), var(--crop)) right 0 top calc(var(--crop-len) + var(--crop-gap)) / var(--crop-len)
+				1px no-repeat;
+	}
+	.crop-marks::after {
+		transform: scaleY(-1);
+	}
+	.crop-marks[data-active="true"] {
+		--crop: var(--accent);
+	}
+	.scrollbar-thin {
+		scrollbar-width: thin;
+		scrollbar-color: var(--line-strong) transparent;
+	}
+	.checkerboard {
+		background-color: var(--checker-a);
+		background-image:
+			linear-gradient(45deg, var(--checker-b) 25%, transparent 25%),
+			linear-gradient(-45deg, var(--checker-b) 25%, transparent 25%),
+			linear-gradient(45deg, transparent 75%, var(--checker-b) 75%),
+			linear-gradient(-45deg, transparent 75%, var(--checker-b) 75%);
+		background-size: 16px 16px;
+		background-position:
+			0 0,
+			0 8px,
+			8px -8px,
+			-8px 0;
+	}
+}
+
+/* Press feedback for every button: a quick squeeze while held. Uses the standalone `scale` property
+   so it never fights Tailwind's transform utilities (e.g. the switch knob's translate-x). */
+button:active:not(:disabled),
+[role="button"]:active:not([aria-disabled="true"]) {
+	scale: 0.95;
+}
+/* Ease the squeeze in and out. Tailwind's `transition-colors` etc. replace the whole property list,
+   so scale is added to it here (unlayered, so it wins). Other timings still come from --tw-duration/--tw-ease. */
+button:not([class*="transition-all"]),
+[role="button"]:not([class*="transition-all"]) {
+	transition-property:
+		color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform,
+		translate, scale;
+	transition-timing-function: var(--tw-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+	transition-duration: var(--tw-duration, 150ms);
+}
+[role="switch"]:active:not(:disabled) > span {
+	/* Knob stretches slightly, like a physical toggle being pressed. */
+	scale: 1.15 1;
+}
+@media (prefers-reduced-motion: reduce) {
+	button:active:not(:disabled),
+	[role="button"]:active:not([aria-disabled="true"]) {
+		scale: none;
+	}
+}
+
+/* Theme switch: while the old look fades away on top, element colour transitions are off underneath. */
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+	transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		transition-duration: 0.01ms !important;
+	}
+}
+
+@layer components {
+	/* A small key-like tile for icons: a tone shift inside one neutral and a hairline. */
+	.tile {
+		background: linear-gradient(to bottom, var(--surface), var(--surface-2));
+		box-shadow:
+			inset 0 0 0 1px var(--line),
+			inset 0 1px 0 oklch(var(--lit) / 0.08),
+			0 1px 2px oklch(var(--shade) / 0.06);
+		color: var(--ink);
+	}
+	/* The recessed tray the paper stack rests on. */
+	.tray {
+		background: var(--surface-2);
+		background-image:
+			linear-gradient(color-mix(in oklch, var(--ink) 5%, transparent) 1px, transparent 1px),
+			linear-gradient(90deg, color-mix(in oklch, var(--ink) 5%, transparent) 1px, transparent 1px);
+		background-size: 24px 24px;
+		background-position: -1px -1px;
+		box-shadow:
+			inset 0 0 0 1px var(--line),
+			inset 0 2px 6px -2px oklch(var(--shade) / 0.1);
+	}
+	/* Primary buttons: a faint top light on the dark key. */
+	.btn-primary {
+		box-shadow:
+			inset 0 1px 0 oklch(100% 0 0 / 0.14),
+			0 0 0 1px var(--pill),
+			0 1px 2px oklch(var(--shade) / 0.18),
+			0 4px 10px -4px oklch(var(--shade) / 0.25);
+	}
+	.display-tight {
+		letter-spacing: -0.034em;
+	}
+}
