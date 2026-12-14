@@ -97,7 +97,11 @@ This path has only been tested against a mock server, not a real Stirling instan
 | `npm run lint` | ESLint |
 | `npm run format` | Prettier |
 
-Some Playwright tests currently fail because they reference test IDs that were renamed when the toolbar was regrouped. The unit tests are the reliable check for now.
+The Playwright tests run against a production build, so the first run takes a few minutes.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
 
 ## Hosting it
 
