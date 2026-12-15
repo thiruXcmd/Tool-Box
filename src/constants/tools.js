@@ -585,6 +585,27 @@ export const TOOLS = [
 	},
 	/* ───────────────────────────── Image (Phase 3) ─────────────────────────── */
 	{
+		id: "image-to-text",
+		name: "Image to Text (OCR)",
+		description: "Extract text from photos, scans and screenshots, keeping the original layout.",
+		category: "image",
+		icon: ScanText,
+		status: "available",
+		accepts: IMAGES,
+		keywords: ["ocr", "extract text", "recognize", "scan", "screenshot", "copy text"],
+		requiresDownload: "Downloads about 7 MB of text-recognition data once, then runs offline.",
+	},
+	{
+		id: "background-remover",
+		name: "Background Remover",
+		description: "Remove image backgrounds with an on-device AI model. Transparent PNG, solid colour or mask.",
+		category: "image",
+		icon: ImageMinus,
+		status: "available",
+		accepts: IMAGES,
+		requiresDownload: "Downloads a 42 MB AI model once (stored in this browser), then runs offline.",
+	},
+	{
 		id: "image-compressor",
 		name: "Image Compressor",
 		description: "Shrink images with adjustable quality.",
@@ -703,17 +724,6 @@ export const TOOLS = [
 		accepts: IMAGES,
 	},
 	{
-		id: "image-to-text",
-		name: "Image to Text (OCR)",
-		description: "Extract text from photos, scans and screenshots, keeping the original layout.",
-		category: "image",
-		icon: ScanText,
-		status: "available",
-		accepts: IMAGES,
-		keywords: ["ocr", "extract text", "recognize", "scan", "screenshot", "copy text"],
-		requiresDownload: "Downloads about 7 MB of text-recognition data once, then runs offline.",
-	},
-	{
 		id: "screenshot-editor",
 		name: "Screenshot Editor",
 		description: "Annotate, blur, crop and number screenshots. Paste straight from the clipboard.",
@@ -721,16 +731,6 @@ export const TOOLS = [
 		icon: Square,
 		status: "available",
 		accepts: IMAGES,
-	},
-	{
-		id: "background-remover",
-		name: "Background Remover",
-		description: "Remove image backgrounds with an on-device AI model. Transparent PNG, solid colour or mask.",
-		category: "image",
-		icon: ImageMinus,
-		status: "available",
-		accepts: IMAGES,
-		requiresDownload: "Downloads a 42 MB AI model once (stored in this browser), then runs offline.",
 	},
 	/* ───────────────────────────── Excel (Phase 4) ─────────────────────────── */
 	{

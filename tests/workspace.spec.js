@@ -101,7 +101,8 @@ test("a file dropped on the dashboard opens in the All Tools editor, not a categ
 test("Image workspace shares the image between functions", async ({ page }) => {
 	await page.goto("/workspace/image");
 	await upload(page, F.photo);
-	await expect(page.getByTestId("editor-canvas")).toBeVisible();
+	// Opens on the default function, OCR.
+	await expect(page.getByTestId("ocr-preview")).toBeVisible();
 	await expect(page.getByTestId("working-file")).toContainText("photo.png");
 	await page.getByTestId("ws-image-resizer").click();
 	await expect(page.getByText("photo.png").first()).toBeVisible();

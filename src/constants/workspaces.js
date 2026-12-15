@@ -127,8 +127,15 @@ const IMAGE_WORKSPACE = {
 	name: "Image Editor",
 	tagline: "Annotate, crop, resize, compress and convert images in one workspace.",
 	accepts: ["jpg", "jpeg", "png", "webp", "gif", "bmp", "avif"],
-	defaultTool: "screenshot-editor",
+	defaultTool: "image-to-text",
 	groups: [
+		{
+			name: "Smart tools",
+			items: [
+				{ id: "image-to-text", label: "Extract text (OCR)", hint: "Copy text from photos, scans and screenshots" },
+				{ id: "background-remover", label: "Remove background", hint: "On-device AI, transparent PNG or solid colour" },
+			],
+		},
 		{
 			name: "Edit",
 			items: [
@@ -137,7 +144,6 @@ const IMAGE_WORKSPACE = {
 					label: "Annotate & draw",
 					hint: "Arrows, shapes, text, numbered steps, blur and crop",
 				},
-				{ id: "background-remover", label: "Remove background", hint: "On-device AI, transparent PNG or solid colour" },
 				{ id: "image-cropper", label: "Crop" },
 				{ id: "image-rotator", label: "Rotate & flip" },
 				{ id: "image-watermark", label: "Watermark" },
@@ -156,7 +162,6 @@ const IMAGE_WORKSPACE = {
 			items: [
 				{ id: "image-color-picker", label: "Colour picker" },
 				{ id: "image-metadata", label: "Metadata & EXIF" },
-				{ id: "image-to-text", label: "Extract text (OCR)", hint: "Copy text from photos, scans and screenshots" },
 			],
 		},
 		{ name: "Export", items: [{ id: "image-to-pdf", label: "Image to PDF" }] },
