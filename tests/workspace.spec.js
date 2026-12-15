@@ -107,3 +107,50 @@ test("Image workspace shares the image between functions", async ({ page }) => {
 	await expect(page.getByText("photo.png").first()).toBeVisible();
 	await expect(page.getByTestId("run")).toBeEnabled();
 });
+
+test("Image workspace opens several images; multi-image functions get them all, single-image ones the first", async ({
+	page,
+}) => {
+	await page.goto("/");
+	const make = (label) =>
+		page.evaluate(async (label) => {
+			const c = document.createElement("canvas");
+			c.width = 600;
+			c.height = 120;
+			const ctx = c.getContext("2d");
+			ctx.fillStyle = "#fff";
+			ctx.fillRect(0, 0, 600, 120);
+			ctx.fillStyle = "#111";
+			ctx.font = "36px Arial";
+			ctx.fillText(label, 30, 75);
+			const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+			return [...new Uint8Array(await blob.arrayBuffer())];
+		}, label);
+	const files = [];
+	for (const label of ["Alpha page one", "Bravo page two", "Charlie page three"])
+		files.push({
+			name: `${label.split(" ")[0].toLowerCase()}.png`,
+			mimeType: "image/png",
+			buffer: Buffer.from(await make(label)),
+		});
+
+	await page.goto("/workspace/image");
+	const [chooser] = await Promise.all([
+		page.waitForEvent("filechooser"),
+		page.getByRole("button", { name: "Choose files" }).click(),
+	]);
+	expect(chooser.isMultiple()).toBe(true);
+	await chooser.setFiles(files);
+
+	await page
+		.getByRole("button", { name: /Extract text/ })
+		.first()
+		.click();
+	await expect(page.getByTestId("ocr-item")).toHaveCount(3);
+	await expect(page.locator("[data-testid=ocr-item][data-status=done]")).toHaveCount(3, { timeout: 90e3 });
+	await expect(page.getByTestId("text-output")).toHaveValue("Alpha page one");
+
+	// A single-image function opens on the working file, with no "one file at a time" warning.
+	await page.getByRole("button", { name: /^Crop/ }).first().click();
+	await expect(page.getByText("One file at a time")).toHaveCount(0);
+});

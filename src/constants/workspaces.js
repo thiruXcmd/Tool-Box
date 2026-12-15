@@ -18,6 +18,29 @@ import { extensionOf } from "../utils/format";
  * function) is added automatically to a final "More" group. Move it into a proper
  * group when convenient; workspaces.test.js checks the `covered` lists stay valid.
  */
+/**
+ * Workspace functions that work on several files at once. Images opened together in a
+ * workspace are all handed to these; every other function gets the working file only.
+ */
+export const MULTI_FILE_TOOLS = new Set([
+	"image-to-text",
+	"image-compressor",
+	"image-resizer",
+	"image-converter",
+	"image-rotator",
+	"image-watermark",
+	"background-remover",
+	"image-metadata",
+	"image-to-pdf",
+]);
+
+/** The files a function receives: the whole set for multi-file functions, else the working file. */
+export function filesForTool(toolId, working, batch) {
+	if (!working) return [];
+	if (MULTI_FILE_TOOLS.has(toolId) && batch.length > 1 && batch.includes(working)) return [...batch];
+	return [working];
+}
+
 const PDF_WORKSPACE = {
 	name: "PDF Editor",
 	tagline: "Edit, sign, organize, convert and secure one PDF in a single workspace.",
@@ -133,6 +156,7 @@ const IMAGE_WORKSPACE = {
 			items: [
 				{ id: "image-color-picker", label: "Colour picker" },
 				{ id: "image-metadata", label: "Metadata & EXIF" },
+				{ id: "image-to-text", label: "Extract text (OCR)", hint: "Copy text from photos, scans and screenshots" },
 			],
 		},
 		{ name: "Export", items: [{ id: "image-to-pdf", label: "Image to PDF" }] },

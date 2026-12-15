@@ -517,3 +517,197 @@ test.describe("background remover", () => {
 		expect(a.side).toBeGreaterThan(200);
 	});
 });
+
+/** A PNG of known text: a heading, an indented line, a blank line and a two-column table. */
+async function textImage(page) {
+	await page.goto("/");
+	const png = await page.evaluate(async () => {
+		const c = document.createElement("canvas");
+		c.width = 900;
+		c.height = 420;
+		const ctx = c.getContext("2d");
+		ctx.fillStyle = "#ffffff";
+		ctx.fillRect(0, 0, c.width, c.height);
+		ctx.fillStyle = "#111111";
+		ctx.font = "28px monospace";
+		const cw = ctx.measureText("M").width;
+		const at = (text, col, row) => ctx.fillText(text, 30 + col * cw, 60 + row * 44);
+		at("Shopping list", 0, 0);
+		at("Fresh fruit first", 4, 1);
+		at("Item", 0, 3);
+		at("Price", 20, 3);
+		at("Apples", 0, 4);
+		at("120", 20, 4);
+		at("Bananas", 0, 5);
+		at("45", 20, 5);
+		const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+		return [...new Uint8Array(await blob.arrayBuffer())];
+	});
+	const path = join(FIXTURE_DIR, "ocr-text.png");
+	writeFileSync(path, Buffer.from(png));
+	return path;
+}
+
+test("image to text keeps the layout and copies from both buttons", async ({ page, context }) => {
+	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+	const img = await textImage(page);
+	await openTool(page, "image-to-text");
+	await upload(page, img);
+	const out = page.getByTestId("text-output");
+	await expect(out).toBeVisible({ timeout: 60e3 });
+	const text = await out.inputValue();
+	const lines = text.split("\n");
+	expect(lines[0]).toBe("Shopping list");
+	expect(lines[1]).toBe("    Fresh fruit first");
+	expect(lines[2]).toBe("");
+	expect(lines[3]).toMatch(/^Item {2,}Price$/);
+	expect(lines[4]).toMatch(/^Apples {2,}120$/);
+	expect(lines[5]).toMatch(/^Bananas {2,}45$/);
+	// Columns line up: every second cell starts at the same position.
+	expect(new Set([lines[3].indexOf("Price"), lines[4].indexOf("120"), lines[5].indexOf("45")]).size).toBe(1);
+
+	await page.getByTestId("copy-bottom").click();
+	await expect(page.getByTestId("copy-bottom")).toContainText("Copied");
+	// The Windows clipboard stores line breaks as CRLF.
+	expect((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n")).toBe(text);
+
+	// Corrections made in the box are what gets copied.
+	await out.fill("edited");
+	await page.getByTestId("copy-top").click();
+	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("edited");
+	const dl = await download(page, () => page.getByTestId("download").click());
+	expect(dl.name).toBe("ocr-text.txt");
+	expect(new TextDecoder().decode(dl.bytes)).toBe("edited");
+});
+
+test("image to text cleans up a blurred, shadowed, tilted photo before reading it", async ({ page }) => {
+	await page.goto("/");
+	const LINES = [
+		"The quick brown fox jumps over",
+		"the lazy dog near the river bank.",
+		"Invoice number 48213 due today",
+	];
+	const bytes = await page.evaluate(async (lines) => {
+		const c = document.createElement("canvas");
+		c.width = 1000;
+		c.height = 650;
+		const ctx = c.getContext("2d");
+		ctx.fillStyle = "#e8e4dc";
+		ctx.fillRect(0, 0, c.width, c.height);
+		ctx.save();
+		ctx.translate(500, 325);
+		ctx.rotate((-6 * Math.PI) / 180);
+		ctx.translate(-500, -325);
+		ctx.filter = "blur(1.6px)";
+		ctx.fillStyle = "#3a3a3a";
+		ctx.font = "24px Arial";
+		lines.forEach((t, i) => ctx.fillText(t, 80, 160 + i * 38));
+		ctx.restore();
+		const shadow = ctx.createLinearGradient(0, 0, c.width, c.height);
+		shadow.addColorStop(0, "rgba(0,0,0,0)");
+		shadow.addColorStop(1, "rgba(0,0,0,0.6)");
+		ctx.fillStyle = shadow;
+		ctx.fillRect(0, 0, c.width, c.height);
+		const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.6));
+		return [...new Uint8Array(await blob.arrayBuffer())];
+	}, LINES);
+	const path = join(FIXTURE_DIR, "ocr-bad-photo.jpg");
+	writeFileSync(path, Buffer.from(bytes));
+	await openTool(page, "image-to-text");
+	await upload(page, path);
+	await expect(page.getByTestId("text-output")).toBeVisible({ timeout: 60e3 });
+	expect((await page.getByTestId("text-output").inputValue()).split("\n")).toEqual(LINES);
+	await expect(page.getByTestId("ocr-cleanup")).toContainText(/straightened by (5\.[7-9]|6\.[0-3])°/);
+});
+
+/** Three small PNGs of known text for the multi-image OCR tests. */
+async function ocrPages(page) {
+	await page.goto("/");
+	const make = (lines) =>
+		page.evaluate(async (lines) => {
+			const c = document.createElement("canvas");
+			c.width = 700;
+			c.height = 60 + lines.length * 50;
+			const ctx = c.getContext("2d");
+			ctx.fillStyle = "#fff";
+			ctx.fillRect(0, 0, c.width, c.height);
+			ctx.fillStyle = "#111";
+			ctx.font = "30px Arial";
+			lines.forEach((t, i) => ctx.fillText(t, 30, 60 + i * 50));
+			const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+			return [...new Uint8Array(await blob.arrayBuffer())];
+		}, lines);
+	const pages = {
+		"first.png": ["Monday meeting notes", "Budget approved"],
+		"second.png": ["Delivery address", "42 Harbour Road"],
+		"third.png": ["Password reset steps"],
+	};
+	const files = [];
+	for (const [name, lines] of Object.entries(pages)) {
+		const path = join(FIXTURE_DIR, `ocr-${name}`);
+		writeFileSync(path, Buffer.from(await make(lines)));
+		files.push(path);
+	}
+	return { pages, files };
+}
+
+test("image to text reads several images, one after another", async ({ page, context }) => {
+	await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+	const { pages, files } = await ocrPages(page);
+	await openTool(page, "image-to-text");
+	await upload(page, files);
+	const rows = page.getByTestId("ocr-item");
+	await expect(rows).toHaveCount(3);
+	await expect(page.locator("[data-testid=ocr-item][data-status=done]")).toHaveCount(3, { timeout: 90e3 });
+
+	// The first image is shown; picking another shows its own text.
+	await expect(page.getByTestId("text-output")).toHaveValue(pages["first.png"].join("\n"));
+	await rows
+		.nth(1)
+		.getByRole("button", { name: /Show text of/ })
+		.click();
+	await expect(page.getByTestId("text-output")).toHaveValue(pages["second.png"].join("\n"));
+
+	// Copy all: every image under its file name, in list order.
+	await page.getByTestId("copy-all").click();
+	const expected = Object.entries(pages)
+		.map(([name, lines]) => `--- ocr-${name} ---\n${lines.join("\n")}`)
+		.join("\n\n");
+	expect((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n")).toBe(expected);
+
+	// Removing an image drops it from "all".
+	await rows
+		.nth(2)
+		.getByRole("button", { name: /Remove/ })
+		.click();
+	await expect(rows).toHaveCount(2);
+	const dl = await download(page, () => page.getByTestId("download-all").click());
+	expect(dl.name).toBe("extracted-text.txt");
+	expect(new TextDecoder().decode(dl.bytes)).toBe(expected.split("\n\n--- ocr-third.png")[0]);
+
+	// Images added later are read too.
+	await upload(page, files[2]);
+	await expect(rows).toHaveCount(3);
+	await expect(page.locator("[data-testid=ocr-item][data-status=done]")).toHaveCount(3, { timeout: 60e3 });
+});
+
+test("image to text cancels the queue, resumes it, and re-reads all when the clean-up switch changes", async ({
+	page,
+}) => {
+	const { files } = await ocrPages(page);
+	await openTool(page, "image-to-text");
+	await upload(page, files);
+	await expect(page.getByTestId("processing")).toBeVisible();
+	await page.getByTestId("processing").getByRole("button", { name: "Cancel" }).click();
+	await expect(page.locator("[data-testid=ocr-item][data-status=cancelled]")).not.toHaveCount(0);
+	await expect(page.locator("[data-testid=ocr-item][data-status=reading]")).toHaveCount(0);
+	await page.getByTestId("run").click();
+	await expect(page.locator("[data-testid=ocr-item][data-status=done]")).toHaveCount(3, { timeout: 90e3 });
+
+	await page.getByRole("switch").click();
+	await expect(page.locator("[data-testid=ocr-item][data-status=done]")).not.toHaveCount(3);
+	await expect(page.locator("[data-testid=ocr-item][data-status=done]")).toHaveCount(3, { timeout: 90e3 });
+	await expect(page.getByTestId("ocr-cleanup")).toHaveCount(0);
+	await expect(page.getByTestId("text-output")).toHaveValue("Monday meeting notes\nBudget approved");
+	await page.screenshot({ path: "C:/Users/thiru/AppData/Local/Temp/claude/s/123954391536/scratchpad/multi.png" });
+});

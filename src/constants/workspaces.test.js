@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { AUTO_GROUP, WORKSPACES, buildWorkspace, dropTargets, getWorkspace } from "./workspaces";
+import {
+	AUTO_GROUP,
+	MULTI_FILE_TOOLS,
+	WORKSPACES,
+	buildWorkspace,
+	dropTargets,
+	filesForTool,
+	getWorkspace,
+} from "./workspaces";
 import { TOOL_MAP, TOOLS } from "./tools";
 import { CATEGORY_MAP } from "./categories";
 
@@ -84,5 +92,28 @@ describe("dropTargets (dashboard drop)", () => {
 		expect(dropTargets(["a.pdf", "b.png"], WORKSPACES, TOOLS)).toEqual({ editors: [], fallback: [] });
 		expect(dropTargets(["notes"], WORKSPACES, TOOLS)).toEqual({ editors: [], fallback: [] });
 		expect(dropTargets([], WORKSPACES, TOOLS)).toEqual({ editors: [], fallback: [] });
+	});
+});
+
+describe("filesForTool", () => {
+	const a = { name: "a.png" };
+	const b = { name: "b.png" };
+	const c = { name: "c.png" };
+	it("gives multi-file functions every image opened together", () => {
+		expect(filesForTool("image-to-text", a, [a, b, c])).toEqual([a, b, c]);
+	});
+	it("gives single-file functions only the working file", () => {
+		expect(filesForTool("image-cropper", a, [a, b, c])).toEqual([a]);
+		expect(filesForTool("screenshot-editor", a, [a, b, c])).toEqual([a]);
+	});
+	it("ignores a set the working file is no longer part of", () => {
+		expect(filesForTool("image-to-text", { name: "result.png" }, [a, b])).toEqual([{ name: "result.png" }]);
+	});
+	it("gives nothing without a working file", () => {
+		expect(filesForTool("image-to-text", null, [a, b])).toEqual([]);
+	});
+	it("only lists functions of the image workspace that take many files", () => {
+		const image = getWorkspace("image");
+		for (const id of MULTI_FILE_TOOLS) expect(image.listed.has(id), id).toBe(true);
 	});
 });

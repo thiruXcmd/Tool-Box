@@ -774,7 +774,7 @@ export default function ScreenshotEditor() {
 	}
 	const selectedShape = doc.shapes.find((s) => s.id === selected);
 	return (
-		<div className="space-y-3">
+		<div className="min-w-0 space-y-3">
 			<Card className="flex flex-wrap items-center gap-1.5 p-2" role="toolbar" aria-label="Annotation tools">
 				{TOOLS.map((t) => (
 					<button
@@ -970,7 +970,7 @@ export default function ScreenshotEditor() {
 					{doc.crop && ` → cropped to ${crop.w} × ${crop.h}`} · Paste (Ctrl+V) to open another screenshot. Pixelation
 					hides text from casual viewing; use a black filled box for passwords and IDs.
 				</p>
-				<div className="flex items-center gap-2">
+				<div className="flex flex-wrap items-center gap-2">
 					<Button
 						size="sm"
 						variant="ghost"

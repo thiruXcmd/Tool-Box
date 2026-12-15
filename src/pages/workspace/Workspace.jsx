@@ -13,7 +13,7 @@ import {
 	ShieldCheck,
 	X,
 } from "lucide-react";
-import { getWorkspace } from "../../constants/workspaces";
+import { MULTI_FILE_TOOLS, filesForTool, getWorkspace } from "../../constants/workspaces";
 import { TOOL_COMPONENTS, FULL_BLEED_TOOLS } from "../../tools/registry";
 import { WorkspaceContext, acceptsName } from "../../hooks/useWorkspace";
 import { useFileHandoff } from "../../hooks/useFileHandoff";
@@ -80,6 +80,10 @@ function Workspace({ ws }) {
 	const dirty = useRef(false);
 	const fileRef = useRef(file);
 	fileRef.current = file;
+	// Files opened together with the working file (several images at once). Functions that
+	// handle many files receive all of them; the others get the working file only.
+	const batchRef = useRef(arrival ? arrival.files.filter((x) => acceptsName({ accepts: ws.accepts }, x.name)) : []);
+	const multiOpen = ws.items.some((it) => MULTI_FILE_TOOLS.has(it.id));
 
 	useEffect(() => {
 		document.title = `${ws.name} · Tool Box`;
@@ -100,10 +104,10 @@ function Workspace({ ws }) {
 		localStorage.setItem(RAIL_KEY, collapsed ? "collapsed" : "open");
 	}, [collapsed]);
 
-	/** Mounts a function, handing it the working file so it opens straight away. */
+	/** Mounts a function, handing it the working file (or the files opened with it) so it opens straight away. */
 	const mount = useCallback(
 		(toolId, f) => {
-			give(f ? [f] : []);
+			give(filesForTool(toolId, f, batchRef.current));
 			dirty.current = false;
 			setActive(toolId);
 			setMountKey((k) => k + 1);
@@ -123,6 +127,7 @@ function Workspace({ ws }) {
 		guard(() => {
 			give([]);
 			dirty.current = false;
+			batchRef.current = [];
 			setFile(null);
 			setActive(null);
 		});
@@ -135,12 +140,17 @@ function Workspace({ ws }) {
 			file,
 			/** Called by a tool's main dropzone: a file opened anywhere becomes the working file. */
 			adopt: (files, { replace } = {}) => {
-				const f = files.find((x) => acceptsName({ accepts: ws.accepts }, x.name));
+				const ok = files.filter((x) => acceptsName({ accepts: ws.accepts }, x.name));
+				const f = ok[0];
 				if (!f || f === fileRef.current) return;
-				if (replace || !fileRef.current) setFile(f);
+				if (replace || !fileRef.current) {
+					batchRef.current = ok;
+					setFile(f);
+				}
 			},
 			/** A tool's result becomes the working file; the current function reopens on it. */
 			continueWith: (f) => {
+				batchRef.current = [f];
 				setFile(f);
 				give([f]);
 				dirty.current = false;
@@ -320,7 +330,9 @@ function Workspace({ ws }) {
 					{!current ? (
 						<Landing
 							ws={ws}
+							multiple={multiOpen}
 							onOpen={(files) => {
+								batchRef.current = files;
 								setFile(files[0]);
 								mount(ws.defaultTool, files[0]);
 							}}
@@ -400,7 +412,7 @@ function FunctionHeader({ item }) {
 }
 
 /** Shown before a function is chosen: open a file, or jump to any function. */
-function Landing({ ws, onOpen, onPick }) {
+function Landing({ ws, onOpen, onPick, multiple = false }) {
 	return (
 		<div className="mx-auto w-full max-w-[1100px] px-4 py-8 sm:px-6 lg:px-8">
 			<div className="mb-6 flex items-center gap-4">
@@ -416,9 +428,18 @@ function Landing({ ws, onOpen, onPick }) {
 			{ws.accepts.length > 0 && (
 				<FileDropzone
 					extensions={ws.accepts}
+					multiple={multiple}
 					onFiles={onOpen}
-					title={`Open a ${ws.category.id === "pdf" ? "PDF" : ws.category.shortName.toLowerCase()} to start`}
-					hint="Every function in this workspace works on the same file. Results can be carried into the next step."
+					title={
+						multiple
+							? `Open one or more ${ws.category.shortName.toLowerCase()}s to start`
+							: `Open a ${ws.category.id === "pdf" ? "PDF" : ws.category.shortName.toLowerCase()} to start`
+					}
+					hint={
+						multiple
+							? "The first is the working file for every function. Functions that handle several at once, like text extraction, compress and resize, get them all."
+							: "Every function in this workspace works on the same file. Results can be carried into the next step."
+					}
 				/>
 			)}
 

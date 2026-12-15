@@ -67,6 +67,7 @@ export const TOOL_COMPONENTS = {
 	"image-cropper": lazy(() => import("./image/ImageCropper")),
 	"image-metadata": lazy(() => import("./image/ImageMetadata")),
 	"image-color-picker": lazy(() => import("./image/ImageColorPicker")),
+	"image-to-text": lazy(() => import("./image/ImageToText")),
 	"screenshot-editor": lazy(() => import("./image/ScreenshotEditor")),
 	"background-remover": lazy(() => import("./image/BackgroundRemover")),
 	"image-to-pdf": lazy(() => import("./pdf/ImagesToPdf")),

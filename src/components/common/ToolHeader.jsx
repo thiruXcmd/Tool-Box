@@ -29,9 +29,10 @@ export function ToolHeader({ tool, compact, actions }) {
 					]}
 				/>
 			)}
-			<div className={cn("flex items-start gap-4", !compact && !inWorkspace && "mt-4")}>
+			<div className={cn("flex flex-wrap items-start gap-x-4 gap-y-2", !compact && !inWorkspace && "mt-4")}>
 				<ToolIcon tool={tool} size={compact ? "md" : "lg"} />
-				<div className="min-w-0 flex-1">
+				{/* min-w keeps the title readable: when the actions don't fit beside it they wrap to their own row. */}
+				<div className="min-w-[8rem] flex-1">
 					<div className="flex flex-wrap items-center gap-2">
 						<h1 className={cn("text-ink", compact ? "text-base font-medium tracking-tight" : "font-display text-3xl")}>
 							{tool.name}
@@ -39,7 +40,7 @@ export function ToolHeader({ tool, compact, actions }) {
 					</div>
 					<p className={cn("text-muted", compact ? "truncate text-[13px]" : "mt-1 text-sm")}>{tool.description}</p>
 				</div>
-				<div className="flex items-center gap-2">
+				<div className="ml-auto flex shrink-0 items-center gap-2">
 					{actions}
 					{tool.status === "available" && (
 						<Button
