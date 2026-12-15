@@ -163,6 +163,98 @@ test("image cropper crops to a square", async ({ page }) => {
 	expect(pngSize(out.bytes)).toMatchObject({ width: 400, height: 400 });
 });
 
+test("Ctrl+wheel and Ctrl+= zoom the image under the pointer, not the page", async ({ page }) => {
+	await openTool(page, "image-cropper");
+	await upload(page, F.photo);
+	const img = page.getByTestId("crop-stage").locator("img");
+	await expect(img).toBeVisible();
+	const width = async () => (await img.boundingBox()).width;
+	const fitted = await width();
+	const box = await img.boundingBox();
+
+	// Ctrl+wheel over the image zooms the image.
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	await page.keyboard.down("Control");
+	await page.mouse.wheel(0, -100);
+	await page.keyboard.up("Control");
+	await expect.poll(width).toBeGreaterThan(fitted * 1.1);
+
+	// Ctrl+0 with the pointer still over it resets; Ctrl+= zooms in again.
+	await page.keyboard.press("Control+0");
+	await expect.poll(width).toBeCloseTo(fitted, 0);
+	await page.keyboard.press("Control+Equal");
+	await expect.poll(width).toBeGreaterThan(fitted * 1.1);
+	const zoomed = await width();
+
+	// Away from the image the keys are left to the browser: the image does not change,
+	// and the event is not cancelled.
+	await page.mouse.move(5, 5);
+	const cancelled = page.evaluate(
+		() =>
+			new Promise((resolve) =>
+				window.addEventListener("keydown", (e) => setTimeout(() => resolve(e.defaultPrevented)), { once: true }),
+			),
+	);
+	await page.keyboard.press("Control+Minus");
+	expect(await cancelled).toBe(false);
+	expect(await width()).toBeCloseTo(zoomed, 0);
+
+	// Cropping still maps to image pixels while zoomed.
+	await page.getByRole("radio", { name: "1:1" }).click();
+	await expect(page.getByTestId("crop-width")).toHaveValue("400");
+});
+
+test("a trackpad pinch on an image zooms steadily around the pointer", async ({ page }) => {
+	await openTool(page, "image-cropper");
+	await upload(page, F.photo);
+	const img = page.getByTestId("crop-stage").locator("img");
+	await expect(img).toBeVisible();
+	const b0 = await img.boundingBox();
+	const at = { x: b0.x + b0.width * 0.7, y: b0.y + b0.height * 0.6 };
+	await page.mouse.move(at.x, at.y);
+	const spot = async () => {
+		const b = await img.boundingBox();
+		return { fx: (at.x - b.x) / b.width, fy: (at.y - b.y) / b.height, w: b.width };
+	};
+	// A pinch: bursts of small ctrl+wheel events, several within one frame.
+	const pinch = async (bursts) => {
+		const widths = [];
+		for (let burst = 0; burst < bursts; burst++) {
+			await page.evaluate(({ x, y }) => {
+				const el = document.elementFromPoint(x, y);
+				for (let i = 0; i < 5; i++)
+					el.dispatchEvent(
+						new WheelEvent("wheel", {
+							deltaY: -4,
+							ctrlKey: true,
+							clientX: x,
+							clientY: y,
+							bubbles: true,
+							cancelable: true,
+						}),
+					);
+			}, at);
+			await page.waitForTimeout(30);
+			widths.push((await spot()).w);
+		}
+		return widths;
+	};
+	// Zoom in until the image overflows its frame (until then it stays centred).
+	const first = await pinch(6);
+	await page.waitForTimeout(150);
+	const before = await spot();
+	expect(before.w).toBeGreaterThan(b0.width * 2);
+	// Further pinching only ever grows the image (no back-and-forth) and keeps the spot under the pointer.
+	const widths = await pinch(5);
+	for (const [i, w] of [...first, ...widths].entries())
+		if (i) expect(w).toBeGreaterThanOrEqual([...first, ...widths][i - 1]);
+	await page.waitForTimeout(150);
+	const after = await spot();
+	expect(after.w).toBeGreaterThan(before.w * 1.5);
+	expect(Math.abs(after.fx - before.fx)).toBeLessThan(0.01);
+	expect(Math.abs(after.fy - before.fy)).toBeLessThan(0.01);
+});
+
 test("image watermark adds text in batch", async ({ page }) => {
 	await openTool(page, "image-watermark");
 	await upload(page, F.photo);

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useMediaZoom } from "../../hooks/useFileZoom";
 import { Crop, RotateCcw } from "lucide-react";
 import { FileDropzone } from "../../components/file-processing/FileDropzone";
 import { ErrorMessage, ProcessingProgress } from "../../components/file-processing/Status";
@@ -85,6 +86,10 @@ export default function ImageCropper() {
 	const [out, setOut] = useState({ format: "same", quality: 92, background: "#ffffff" });
 	const stage = useRef(null);
 	const drag = useRef(null);
+	// Ctrl+wheel / Ctrl+= − 0 over the image zoom it; elsewhere the browser zooms the page.
+	const scrollRef = useRef(null);
+	const imgRef = useRef(null);
+	const view = useMediaZoom(scrollRef, imgRef, { enabled: !!img, key: img });
 	const job = useJob();
 	useEffect(() => {
 		if (!file) return;
@@ -214,72 +219,81 @@ export default function ImageCropper() {
 	const r = rect;
 	return (
 		<div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-			<Card className="checkerboard flex items-center justify-center overflow-hidden p-4 sm:p-6">
-				<div
-					ref={stage}
-					className="relative inline-block touch-none select-none"
-					onPointerDown={(e) => onPointerDown(e, "new")}
-					onPointerMove={onPointerMove}
-					onPointerUp={onPointerUp}
-					data-testid="crop-stage"
-				>
-					<img src={img.url} alt="" draggable={false} className="block max-h-[68vh] max-w-full" />
-					{/* Dim outside the crop with four panels so the crop area shows true colours. */}
-					<div className="pointer-events-none absolute inset-0">
-						<div className="absolute inset-x-0 top-0 bg-slate-950/55" style={{ height: pct(r.y, img.height) }} />
-						<div
-							className="absolute inset-x-0 bottom-0 bg-slate-950/55"
-							style={{ height: pct(img.height - r.y - r.height, img.height) }}
-						/>
-						<div
-							className="absolute left-0 bg-slate-950/55"
-							style={{ top: pct(r.y, img.height), height: pct(r.height, img.height), width: pct(r.x, img.width) }}
-						/>
-						<div
-							className="absolute right-0 bg-slate-950/55"
-							style={{
-								top: pct(r.y, img.height),
-								height: pct(r.height, img.height),
-								width: pct(img.width - r.x - r.width, img.width),
-							}}
-						/>
-					</div>
+			<Card className="checkerboard overflow-hidden">
+				<div ref={scrollRef} className="flex max-h-[80vh] overflow-auto p-4 sm:p-6">
 					<div
-						role="slider"
-						tabIndex={0}
-						aria-label="Crop area. Use arrow keys to move."
-						aria-valuetext={`${Math.round(r.width)} by ${Math.round(r.height)} at ${Math.round(r.x)}, ${Math.round(r.y)}`}
-						onKeyDown={onKey}
-						onPointerDown={(e) => onPointerDown(e, "move")}
-						className="absolute cursor-move outline-none ring-white focus-visible:ring-2"
-						style={{
-							left: pct(r.x, img.width),
-							top: pct(r.y, img.height),
-							width: pct(r.width, img.width),
-							height: pct(r.height, img.height),
-							boxShadow: "0 0 0 1px rgba(255,255,255,0.9)",
-						}}
-						data-testid="crop-box"
+						ref={stage}
+						className="relative m-auto inline-block touch-none select-none"
+						onPointerDown={(e) => onPointerDown(e, "new")}
+						onPointerMove={onPointerMove}
+						onPointerUp={onPointerUp}
+						data-testid="crop-stage"
 					>
-						{/* Rule-of-thirds guides */}
-						<div className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3">
-							{Array.from({ length: 9 }, (_, i) => (
-								<div key={i} className="border border-white/25" />
+						<img
+							ref={imgRef}
+							src={img.url}
+							alt=""
+							draggable={false}
+							className="block max-h-[68vh] max-w-full"
+							style={view.style}
+						/>
+						{/* Dim outside the crop with four panels so the crop area shows true colours. */}
+						<div className="pointer-events-none absolute inset-0">
+							<div className="absolute inset-x-0 top-0 bg-slate-950/55" style={{ height: pct(r.y, img.height) }} />
+							<div
+								className="absolute inset-x-0 bottom-0 bg-slate-950/55"
+								style={{ height: pct(img.height - r.y - r.height, img.height) }}
+							/>
+							<div
+								className="absolute left-0 bg-slate-950/55"
+								style={{ top: pct(r.y, img.height), height: pct(r.height, img.height), width: pct(r.x, img.width) }}
+							/>
+							<div
+								className="absolute right-0 bg-slate-950/55"
+								style={{
+									top: pct(r.y, img.height),
+									height: pct(r.height, img.height),
+									width: pct(img.width - r.x - r.width, img.width),
+								}}
+							/>
+						</div>
+						<div
+							role="slider"
+							tabIndex={0}
+							aria-label="Crop area. Use arrow keys to move."
+							aria-valuetext={`${Math.round(r.width)} by ${Math.round(r.height)} at ${Math.round(r.x)}, ${Math.round(r.y)}`}
+							onKeyDown={onKey}
+							onPointerDown={(e) => onPointerDown(e, "move")}
+							className="absolute cursor-move outline-none ring-white focus-visible:ring-2"
+							style={{
+								left: pct(r.x, img.width),
+								top: pct(r.y, img.height),
+								width: pct(r.width, img.width),
+								height: pct(r.height, img.height),
+								boxShadow: "0 0 0 1px rgba(255,255,255,0.9)",
+							}}
+							data-testid="crop-box"
+						>
+							{/* Rule-of-thirds guides */}
+							<div className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3">
+								{Array.from({ length: 9 }, (_, i) => (
+									<div key={i} className="border border-white/25" />
+								))}
+							</div>
+							{HANDLES.map((h) => (
+								<span
+									key={h}
+									onPointerDown={(e) => onPointerDown(e, h)}
+									className={cn(
+										"absolute h-3.5 w-3.5 rounded-sm border border-slate-900/40 bg-white shadow",
+										h.includes("n") ? "-top-[7px]" : h.includes("s") ? "-bottom-[7px]" : "top-1/2 -mt-[7px]",
+										h.includes("w") ? "-left-[7px]" : h.includes("e") ? "-right-[7px]" : "left-1/2 -ml-[7px]",
+									)}
+									style={{ cursor: `${h}-resize` }}
+									data-testid={`handle-${h}`}
+								/>
 							))}
 						</div>
-						{HANDLES.map((h) => (
-							<span
-								key={h}
-								onPointerDown={(e) => onPointerDown(e, h)}
-								className={cn(
-									"absolute h-3.5 w-3.5 rounded-sm border border-slate-900/40 bg-white shadow",
-									h.includes("n") ? "-top-[7px]" : h.includes("s") ? "-bottom-[7px]" : "top-1/2 -mt-[7px]",
-									h.includes("w") ? "-left-[7px]" : h.includes("e") ? "-right-[7px]" : "left-1/2 -ml-[7px]",
-								)}
-								style={{ cursor: `${h}-resize` }}
-								data-testid={`handle-${h}`}
-							/>
-						))}
 					</div>
 				</div>
 			</Card>

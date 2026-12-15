@@ -45,7 +45,10 @@ export async function extractTextBlocks(page) {
 	const content = await page.getTextContent();
 	const raw = [];
 	for (const it of content.items) {
-		if (!("str" in it) || !it.str) continue;
+		// Whitespace items are dropped: pdf.js emits one spanning the whole gap between table
+		// columns, which would make far-apart cells look touching. Word spaces are restored
+		// below from the gap between the remaining items.
+		if (!("str" in it) || !it.str.trim()) continue;
 		const m = Util.transform(vp.transform, it.transform);
 		// Only text that reads left-to-right, upright on screen.
 		if (Math.abs(m[1]) > 0.01 * Math.abs(m[0]) || Math.abs(m[2]) > 0.01 * Math.abs(m[3]) || m[0] <= 0 || m[3] >= 0)
@@ -118,6 +121,12 @@ function softWrapped(prev, next, left, right, count) {
 }
 /** Lines → paragraphs (same size and style, aligned left edges, even spacing). Lists stay one item per block. */
 export function groupLines(lines, keyOf, keysUsed, idPrefix) {
+	// A line sharing its baseline with another (separate) line is a table cell or a column.
+	// Cells only join the line above at paragraph spacing: table rows sit further apart, and
+	// joining them would make one cell's edit reflow the whole column.
+	const inRow = new Set(
+		lines.filter((l) => lines.some((o) => o !== l && Math.abs(o.baseline - l.baseline) < l.size * 0.2)),
+	);
 	const paras = [];
 	for (const line of lines) {
 		const font = keyOf(line);
@@ -130,6 +139,7 @@ export function groupLines(lines, keyOf, keysUsed, idPrefix) {
 				const size = line.size;
 				if (p.font !== font || Math.abs(last.size - size) > size * 0.12) return false;
 				if (d < size * 0.9 || d > size * 2.2) return false;
+				if ((inRow.has(line) || inRow.has(last)) && d > size * 1.6) return false;
 				if (p.spacing !== null && Math.abs(d - p.spacing) > size * 0.2) return false;
 				if (line.x < p.left - size * 0.6 || line.x > p.left + size * 3 || line.x > p.right) return false;
 				// A short line ending a sentence closes its paragraph.

@@ -19,6 +19,7 @@ import { context2d, decodeImage, releaseCanvas, renderImage } from "./engine";
 import { MODEL, applyCoverage, hexToRgba, paintStrokes, refineMask, resizeMask, strokeCoverage } from "./matte";
 import { clampView, fitView, zoomAt } from "./zoomView";
 import { maskFor } from "./bgModel";
+import { useFileZoom } from "../../hooks/useFileZoom";
 
 /** Longest side the editor works at. Strokes are stored resolution-free, so export stays sharp. */
 const EDIT_MAX = 2048;
@@ -110,6 +111,8 @@ export function BrushEditor({ item, edge, refRes, strokes, onChange, onClose, lo
 		},
 		[fit?.W, fit?.H, vp?.vw, vp?.vh, maxZ],
 	);
+	// Ctrl+= / − / 0 with the pointer over the image zoom it instead of the page (plain wheel zooms below).
+	useFileZoom(vpRef, (f, p) => (f === "reset" ? setView(START_VIEW) : zoomBy(f, p.x, p.y)), { wheel: false });
 
 	// Wheel / trackpad pinch zooms around the pointer (non-passive so the page doesn't scroll).
 	useEffect(() => {

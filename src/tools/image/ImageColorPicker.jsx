@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useMediaZoom } from "../../hooks/useFileZoom";
 import { Check, Copy, Pipette, RotateCcw, Trash2 } from "lucide-react";
 import { FileDropzone } from "../../components/file-processing/FileDropzone";
 import { Button } from "../../components/common/Button";
@@ -100,6 +101,9 @@ export default function ImageColorPicker() {
 	const [fmt, setFmt] = useState("hex");
 	const canvasRef = useRef(null);
 	const loupeRef = useRef(null);
+	// Ctrl+wheel / Ctrl+= − 0 over the image zoom it; elsewhere the browser zooms the page.
+	const stageRef = useRef(null);
+	const view = useMediaZoom(stageRef, canvasRef, { enabled: !!file, key: img });
 	const pixels = useRef(null);
 	useEffect(() => {
 		if (!file) return;
@@ -200,29 +204,31 @@ export default function ImageColorPicker() {
 	const shown = hover?.rgb ?? current;
 	return (
 		<div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-			<Card className="checkerboard relative flex items-center justify-center overflow-hidden p-4">
-				<div className="relative">
-					<canvas
-						ref={canvasRef}
-						className="block max-h-[70vh] max-w-full cursor-crosshair"
-						style={{ imageRendering: "auto" }}
-						onPointerMove={(e) => setHover(sample(e))}
-						onPointerLeave={() => setHover(null)}
-						onClick={(e) => {
-							const s = sample(e);
-							if (s) pick(s.rgb);
-						}}
-						data-testid="picker-canvas"
-						aria-label="Image. Click to pick a colour."
-					/>
-					{hover && (
-						<div
-							className="pointer-events-none absolute z-10 overflow-hidden rounded-full border-2 border-white shadow-lift"
-							style={{ left: hover.cx + 18, top: hover.cy + 18, width: 110, height: 110 }}
-						>
-							<canvas ref={loupeRef} width={110} height={110} style={{ imageRendering: "pixelated" }} />
-						</div>
-					)}
+			<Card className="checkerboard relative overflow-hidden">
+				<div ref={stageRef} className="flex max-h-[80vh] overflow-auto p-4">
+					<div className="relative m-auto">
+						<canvas
+							ref={canvasRef}
+							className="block max-h-[70vh] max-w-full cursor-crosshair"
+							style={{ imageRendering: view.zoom >= 3 ? "pixelated" : "auto", ...view.style }}
+							onPointerMove={(e) => setHover(sample(e))}
+							onPointerLeave={() => setHover(null)}
+							onClick={(e) => {
+								const s = sample(e);
+								if (s) pick(s.rgb);
+							}}
+							data-testid="picker-canvas"
+							aria-label="Image. Click to pick a colour."
+						/>
+						{hover && (
+							<div
+								className="pointer-events-none absolute z-10 overflow-hidden rounded-full border-2 border-white shadow-lift"
+								style={{ left: hover.cx + 18, top: hover.cy + 18, width: 110, height: 110 }}
+							>
+								<canvas ref={loupeRef} width={110} height={110} style={{ imageRendering: "pixelated" }} />
+							</div>
+						)}
+					</div>
 				</div>
 				{!img && <div className="absolute inset-0 animate-pulse bg-surface-2" />}
 			</Card>

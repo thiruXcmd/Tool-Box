@@ -82,6 +82,7 @@ import { Button } from "../../../components/common/Button";
 import { Modal } from "../../../components/common/Modal";
 import { useToast } from "../../../components/common/Toaster";
 import { useJob } from "../../../hooks/useJob";
+import { useFileZoom } from "../../../hooks/useFileZoom";
 import { runPdfJob } from "../../../services/pdf-engine/client";
 import { bytesToBlob } from "../../../utils/download";
 import { outputName } from "../../../utils/format";
@@ -328,6 +329,24 @@ const TOOL_OVERRIDES = [
 		},
 	},
 ];
+/** The parts of an edit-text element the user can change. */
+const snapshot = (el) => ({
+	text: el.text,
+	font: el.font,
+	fontSize: el.fontSize,
+	color: el.color,
+	opacity: el.opacity,
+	keepFont: el.keepFont,
+	x: el.x,
+	y: el.y,
+});
+/** A replaced block nobody has changed yet: it is neither drawn over the page nor retyped on export. */
+function isPristine(el) {
+	const start = el.replace?.initial;
+	if (!start) return false;
+	const now = snapshot(el);
+	return Object.keys(start).every((k) => start[k] === now[k]);
+}
 function plugins() {
 	return [
 		createPluginRegistration(DocumentManagerPluginPackage),
@@ -462,6 +481,24 @@ function Editor({ tool: toolInfo, initialTool, pdf, engine, documentId }) {
 	/** The plugin loads existing annotations in the background; editing before then would be overwritten. */
 	const [annotsLoaded, setAnnotsLoaded] = useState(false);
 	const fileInput = useRef(null);
+	// Ctrl+wheel and Ctrl+= / − / 0 over the pages zoom the PDF at the pointer; elsewhere the browser zooms.
+	const pagesRef = useRef(null);
+	// The plugin's zoom state lags a pinch, so build on the level last asked for until it settles.
+	const zoomTarget = useRef({ level: null, timer: 0 });
+	useFileZoom(pagesRef, (f, p) => {
+		const z = zoom.provides,
+			t = zoomTarget.current;
+		if (!z) return;
+		clearTimeout(t.timer);
+		if (f === "reset") {
+			t.level = null;
+			return z.requestZoom(ZoomMode.FitWidth);
+		}
+		const level = Math.min(5, Math.max(0.25, (t.level ?? (zoom.state.currentZoomLevel || scale)) * f));
+		t.level = level;
+		t.timer = setTimeout(() => (t.level = null), 250);
+		z.requestZoom(level, { vx: p.x, vy: p.y });
+	});
 	/* Edit-text state (our own layer). */
 	const [textEls, setTextEls] = useState([]);
 	const [selectedTextId, setSelectedTextId] = useState(null);
@@ -474,6 +511,14 @@ function Editor({ tool: toolInfo, initialTool, pdf, engine, documentId }) {
 	const [analyses, setAnalyses] = useState({});
 	const textElsRef = useRef(textEls);
 	textElsRef.current = textEls;
+	// Once a clicked block is left without changes, drop it: the page shows the original again.
+	// (Also after an undo brings an element back to how it started.)
+	useEffect(() => {
+		const keep = textEls.filter((e) => e.id === selectedTextId || e.id === editingId || !isPristine(e));
+		if (keep.length !== textEls.length) setTextEls(keep);
+	}, [textEls, selectedTextId, editingId]);
+	/** Edits that change something: what is exported and counted. */
+	const realEdits = textEls.filter((e) => !isPristine(e));
 	const loadingBlocks = useRef(new Set());
 	const analysing = useRef(new Set());
 	const canvases = useRef(new Map());
@@ -731,8 +776,11 @@ function Editor({ tool: toolInfo, initialTool, pdf, engine, documentId }) {
 			pageFont,
 			keepFont: true,
 		};
+		el.replace.initial = snapshot(el);
 		annotScope?.deselectAnnotation();
-		changeText(textElsRef.current, [...textElsRef.current, el]);
+		// Not an undo step yet: a block that is only clicked, never changed, is dropped again
+		// (see `isPristine`), so the page keeps showing — and exporting — the original text.
+		setTextEls([...textElsRef.current, el]);
 		setSelectedTextId(el.id);
 		editStart.current = el.text;
 		setEditingId(el.id);
@@ -879,24 +927,26 @@ function Editor({ tool: toolInfo, initialTool, pdf, engine, documentId }) {
 	};
 	const runExport = () => {
 		setExportStarted(true);
-		const edits = textElsRef.current.map((el) => ({
-			type: "text",
-			page: el.page,
-			x: el.x,
-			y: el.y,
-			text: layoutOf(el, analyses).join("\n"),
-			pageFont: originalFontOf(el, analyses)?.res,
-			font: el.font,
-			fontSize: el.fontSize,
-			color: el.color,
-			lineHeight: el.lineHeight,
-			opacity: el.opacity,
-			erase: el.replace && {
-				rects: el.replace.rects,
-				background: el.replace.background,
-				shapes: el.replace.ocr !== undefined,
-			},
-		}));
+		const edits = textElsRef.current
+			.filter((el) => !isPristine(el))
+			.map((el) => ({
+				type: "text",
+				page: el.page,
+				x: el.x,
+				y: el.y,
+				text: layoutOf(el, analyses).join("\n"),
+				pageFont: originalFontOf(el, analyses)?.res,
+				font: el.font,
+				fontSize: el.fontSize,
+				color: el.color,
+				lineHeight: el.lineHeight,
+				opacity: el.opacity,
+				erase: el.replace && {
+					rects: el.replace.rects,
+					background: el.replace.background,
+					shapes: el.replace.ocr !== undefined,
+				},
+			}));
 		void job.run(async ({ signal, progress }) => {
 			if (redactScope && redaction.state.pendingCount) {
 				progress(0.05, "Applying redactions");
@@ -960,7 +1010,7 @@ function Editor({ tool: toolInfo, initialTool, pdf, engine, documentId }) {
 	const hist = history && ready ? history.forDocument(documentId) : null;
 	const canUndo = !!hist?.canUndo();
 	const canRedo = !!hist?.canRedo();
-	useWorkspaceDirty(canUndo || textEls.length > 0);
+	useWorkspaceDirty(canUndo || realEdits.length > 0);
 	const editPage = currentPage;
 	const editPageEmpty = tool === "edit" && !!blocks[editPage] && blocks[editPage].length === 0 && !ocrBlocks[editPage];
 	return (
@@ -1113,7 +1163,7 @@ function Editor({ tool: toolInfo, initialTool, pdf, engine, documentId }) {
 				)}
 
 				{/* Pages */}
-				<div className="relative min-h-0 min-w-0 flex-1">
+				<div ref={pagesRef} className="relative min-h-0 min-w-0 flex-1">
 					{searchOpen && (
 						<SearchBar documentId={documentId} query={query} setQuery={setQuery} onClose={() => setSearchOpen(false)} />
 					)}
@@ -1259,8 +1309,8 @@ function Editor({ tool: toolInfo, initialTool, pdf, engine, documentId }) {
 					<div className="space-y-4 text-[13px] leading-relaxed">
 						<ul className="space-y-1 text-muted" data-testid="export-summary">
 							<li>
-								{textEls.length
-									? `${textEls.length} text block${textEls.length === 1 ? "" : "s"} retyped`
+								{realEdits.length
+									? `${realEdits.length} text block${realEdits.length === 1 ? "" : "s"} retyped`
 									: "No text edits"}
 							</li>
 							<li>

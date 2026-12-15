@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
 	ChevronDown,
 	ChevronUp,
@@ -19,6 +19,7 @@ import { ToolHeader } from "../../components/common/ToolHeader";
 import { extractPageText, findTextRects } from "../../services/pdf-engine/pdfjs";
 import { downloadBlob } from "../../utils/download";
 import { cn } from "../../utils/cn";
+import { anchorAt, restoreAnchor, useFileZoom } from "../../hooks/useFileZoom";
 function PageView({ doc, pageNumber, size, zoom, query, active }) {
 	const holder = useRef(null);
 	const canvas = useRef(null);
@@ -191,6 +192,28 @@ export function PdfViewer({ tool, startWithSearch }) {
 		const h = (root.clientHeight - 48) / s.height;
 		setZoom(Math.max(0.2, Math.min(4, mode === "width" ? w : Math.min(w, h))));
 	};
+	// Ctrl+wheel and Ctrl+= / − / 0 with the pointer over the pages zoom the PDF, anchored at
+	// the pointer; elsewhere on the page they zoom the browser as usual.
+	const zoomAnchor = useRef(null);
+	useFileZoom(
+		scroller,
+		(f, point) => {
+			if (f === "reset") return fit("width");
+			// Anchor on the page under the pointer, as it is on screen before this render.
+			if (!zoomAnchor.current) {
+				const hit = document.elementFromPoint(point.clientX, point.clientY)?.closest?.("[data-page]");
+				const pageEl = hit ?? scroller.current?.querySelector(`[data-page="${current}"]`);
+				if (pageEl) zoomAnchor.current = anchorAt(pageEl, point.clientX, point.clientY);
+			}
+			setZoom((z) => Math.min(4, Math.max(0.2, z * f)));
+		},
+		{ enabled: !!pdf.file && !pdf.encrypted && !pdf.error },
+	);
+	useLayoutEffect(() => {
+		const a = zoomAnchor.current;
+		zoomAnchor.current = null;
+		restoreAnchor(scroller.current, a);
+	}, [zoom]);
 	const runSearch = async (q) => {
 		setCommitted(q);
 		setActiveResult(0);
@@ -257,13 +280,8 @@ export function PdfViewer({ tool, startWithSearch }) {
 				return;
 			}
 			if (e.target?.tagName === "INPUT") return;
-			if (mod && (e.key === "=" || e.key === "+")) {
-				e.preventDefault();
-				setZoom((z) => Math.min(4, z * 1.2));
-			} else if (mod && e.key === "-") {
-				e.preventDefault();
-				setZoom((z) => Math.max(0.2, z / 1.2));
-			} else if (e.key === "PageDown" || (e.key === "ArrowRight" && !mod)) {
+			// Ctrl+= / − are left to useFileZoom: they zoom the PDF only with the pointer over it.
+			if (e.key === "PageDown" || (e.key === "ArrowRight" && !mod)) {
 				goTo(Math.min(current + 1, pdf.pageCount));
 			} else if (e.key === "PageUp" || (e.key === "ArrowLeft" && !mod)) {
 				goTo(Math.max(current - 1, 1));

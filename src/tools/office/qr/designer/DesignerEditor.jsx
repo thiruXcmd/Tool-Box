@@ -18,6 +18,7 @@ import { Button } from "../../../../components/common/Button";
 import { Modal } from "../../../../components/common/Modal";
 import { useToast } from "../../../../components/common/Toaster";
 import { cn } from "../../../../utils/cn";
+import { useFileZoom } from "../../../../hooks/useFileZoom";
 import { bytesToBlob, downloadBlob } from "../../../../utils/download";
 import { printPdfBytes } from "../exportActions";
 import { buildItems } from "../pdf";
@@ -444,15 +445,6 @@ export function DesignerEditor({ templateId, onClose, previewRecord }) {
 		} else if (mod && e.code === "BracketLeft") {
 			e.preventDefault();
 			order(e.shiftKey ? "back" : "backward");
-		} else if (mod && (k === "=" || k === "+")) {
-			e.preventDefault();
-			stepZoom(1);
-		} else if (mod && k === "-") {
-			e.preventDefault();
-			stepZoom(-1);
-		} else if (mod && k === "0") {
-			e.preventDefault();
-			setZoom(1);
 		} else if (!mod && (e.key === "Delete" || e.key === "Backspace") && selected.length) {
 			e.preventDefault();
 			remove();
@@ -513,6 +505,12 @@ export function DesignerEditor({ templateId, onClose, previewRecord }) {
 		setZoom((z) =>
 			dir > 0 ? (ZOOMS.find((v) => v > z + 0.01) ?? 4) : ([...ZOOMS].reverse().find((v) => v < z - 0.01) ?? 0.25),
 		);
+	// Ctrl+= / − / 0 zoom the canvas only with the pointer over it; elsewhere the browser zooms.
+	// (Ctrl+wheel over the stage is handled above.)
+	useFileZoom(stage, (f) => (f === "reset" ? setZoom(1) : stepZoom(f > 1 ? 1 : -1)), {
+		wheel: false,
+		enabled: !previewing && !leaving,
+	});
 	const editText = (id) => {
 		setSelected([id]);
 		requestAnimationFrame(() => document.getElementById("prop-text")?.focus());

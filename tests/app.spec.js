@@ -274,6 +274,44 @@ test("viewer search finds text", async ({ page }) => {
 	await page.keyboard.press("Enter");
 	await expect(page.getByTestId("search-summary")).toHaveText(/80 matches on 4 pages/);
 });
+test("viewer: a trackpad pinch zooms smoothly around the pointer", async ({ page }) => {
+	await openTool(page, "search-pdf");
+	await upload(page, F.report);
+	const pg = page.locator('[data-page="1"]');
+	await expect(pg).toBeVisible();
+	const b0 = await pg.boundingBox();
+	const at = { x: b0.x + b0.width * 0.3, y: b0.y + Math.min(b0.height * 0.3, 200) };
+	await page.mouse.move(at.x, at.y);
+	// Spot on the page under the pointer, as fractions of the page.
+	const spot = async () => {
+		const b = await pg.boundingBox();
+		return { fx: (at.x - b.x) / b.width, fy: (at.y - b.y) / b.height, w: b.width };
+	};
+	const before = await spot();
+	// A pinch: bursts of small ctrl+wheel events, several within one frame.
+	for (let burst = 0; burst < 6; burst++) {
+		await page.evaluate(({ x, y }) => {
+			const el = document.elementFromPoint(x, y);
+			for (let i = 0; i < 5; i++)
+				el.dispatchEvent(
+					new WheelEvent("wheel", {
+						deltaY: -4,
+						ctrlKey: true,
+						clientX: x,
+						clientY: y,
+						bubbles: true,
+						cancelable: true,
+					}),
+				);
+		}, at);
+		await page.waitForTimeout(20);
+	}
+	await expect.poll(async () => (await spot()).w).toBeGreaterThan(before.w * 1.5);
+	await page.waitForTimeout(200);
+	const after = await spot();
+	expect(Math.abs(after.fx - before.fx)).toBeLessThan(0.02);
+	expect(Math.abs(after.fy - before.fy)).toBeLessThan(0.02);
+});
 /** Drag on page `n` of the editor, from (x1, y1) to (x2, y2) in screen pixels relative to the page. */
 async function dragOnPage(page, n, from, to) {
 	const box = await page.locator(`[data-page="${n}"]`).boundingBox();
@@ -430,6 +468,22 @@ test("edit existing text: lines and paragraphs are removed, re-wrapped and retyp
 	}
 	expect(rows[0] - rows[1]).toBeCloseTo(22, 0);
 });
+test("edit existing text: a block clicked but left unchanged keeps the original page rendering", async ({ page }) => {
+	await openTool(page, "edit-pdf-text");
+	await upload(page, F.report);
+	const blocks = page.locator('[data-page="0"] [data-testid=text-line]');
+	await expect(blocks).toHaveCount(2);
+	await blocks.first().click();
+	await expect(page.getByTestId("text-editor")).toBeVisible();
+	// Moving on to another block without typing drops the first: nothing is drawn over it.
+	await blocks.last().click();
+	await page.keyboard.press("Escape");
+	await expect(page.getByTestId("edited-text")).toHaveCount(1);
+	await page.getByRole("button", { name: "Select", exact: true }).click();
+	await expect(page.getByTestId("edited-text")).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
+});
+
 test("redaction permanently deletes the content underneath", async ({ page }) => {
 	await openTool(page, "pdf-editor");
 	await upload(page, F.report);

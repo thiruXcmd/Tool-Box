@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMediaZoom } from "../../hooks/useFileZoom";
 import {
 	ArrowUpRight,
 	Check,
@@ -424,6 +425,12 @@ export default function ScreenshotEditor() {
 		() => doc.crop ?? (base ? { x: 0, y: 0, w: base.width, h: base.height } : null),
 		[doc.crop, base],
 	);
+	// Ctrl+wheel / Ctrl+= − 0 over the screenshot zoom it; elsewhere the browser zooms the page.
+	const stageRef = useRef(null);
+	const view = useMediaZoom(stageRef, canvasRef, {
+		enabled: !!base,
+		key: base && crop ? `${crop.w}x${crop.h}` : base,
+	});
 	// The text being edited, read by finishText so a blur after Enter can't commit twice.
 	const editRef = useRef(null);
 	editRef.current = editing;
@@ -900,57 +907,60 @@ export default function ScreenshotEditor() {
 				</div>
 			)}
 
-			<Card className="checkerboard flex items-center justify-center overflow-auto p-4">
-				<div className="relative">
-					<canvas
-						ref={canvasRef}
-						onPointerDown={onPointerDown}
-						onPointerMove={onPointerMove}
-						onPointerUp={onPointerUp}
-						onDoubleClick={(e) => {
-							const hit = hitTest(
-								doc.shapes.filter((s) => s.type === "text"),
-								toImage(e),
-								canvasRef.current.getContext("2d"),
-								2 * unit,
-							);
-							if (hit) startText(null, hit);
-						}}
-						className={cn(
-							"block max-h-[72vh] max-w-full touch-none shadow-lift",
-							tool === "select" ? "cursor-default" : tool === "text" ? "cursor-text" : "cursor-crosshair",
-						)}
-						data-testid="editor-canvas"
-						aria-label="Screenshot canvas"
-					/>
-					{editing && overlay && (
-						<textarea
-							autoFocus
-							value={editing.text}
-							onChange={(e) => setEditing({ ...editing, text: e.target.value })}
-							onBlur={finishText}
-							onKeyDown={(e) => {
-								if (e.key === "Escape") {
-									e.preventDefault();
-									setEditing(null);
-								} else if (e.key === "Enter" && !e.shiftKey) {
-									e.preventDefault();
-									finishText();
-								}
+			<Card className="checkerboard overflow-hidden">
+				<div ref={stageRef} className="flex max-h-[80vh] overflow-auto p-4" data-testid="editor-stage">
+					<div className="relative m-auto">
+						<canvas
+							ref={canvasRef}
+							onPointerDown={onPointerDown}
+							onPointerMove={onPointerMove}
+							onPointerUp={onPointerUp}
+							onDoubleClick={(e) => {
+								const hit = hitTest(
+									doc.shapes.filter((s) => s.type === "text"),
+									toImage(e),
+									canvasRef.current.getContext("2d"),
+									2 * unit,
+								);
+								if (hit) startText(null, hit);
 							}}
-							rows={Math.max(1, editing.text.split("\n").length)}
-							placeholder="Type, Enter to finish"
-							className="absolute min-w-40 resize-none border border-dashed border-accent bg-transparent p-0 leading-[1.25] font-semibold outline-none"
-							style={{
-								left: overlay.left,
-								top: overlay.top,
-								fontSize: overlay.font,
-								color: editing.colour,
-								paddingTop: overlay.font * 0.2,
-							}}
-							data-testid="text-input"
+							className={cn(
+								"block max-h-[72vh] max-w-full touch-none shadow-lift",
+								tool === "select" ? "cursor-default" : tool === "text" ? "cursor-text" : "cursor-crosshair",
+							)}
+							style={view.style}
+							data-testid="editor-canvas"
+							aria-label="Screenshot canvas"
 						/>
-					)}
+						{editing && overlay && (
+							<textarea
+								autoFocus
+								value={editing.text}
+								onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+								onBlur={finishText}
+								onKeyDown={(e) => {
+									if (e.key === "Escape") {
+										e.preventDefault();
+										setEditing(null);
+									} else if (e.key === "Enter" && !e.shiftKey) {
+										e.preventDefault();
+										finishText();
+									}
+								}}
+								rows={Math.max(1, editing.text.split("\n").length)}
+								placeholder="Type, Enter to finish"
+								className="absolute min-w-40 resize-none border border-dashed border-accent bg-transparent p-0 leading-[1.25] font-semibold outline-none"
+								style={{
+									left: overlay.left,
+									top: overlay.top,
+									fontSize: overlay.font,
+									color: editing.colour,
+									paddingTop: overlay.font * 0.2,
+								}}
+								data-testid="text-input"
+							/>
+						)}
+					</div>
 				</div>
 			</Card>
 
