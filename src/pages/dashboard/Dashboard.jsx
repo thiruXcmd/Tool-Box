@@ -84,7 +84,8 @@ function QuickDrop() {
 							{dragging ? "Let go to see your options" : "Drop a file to see what you can do with it"}
 						</p>
 						<p className="mt-1.5 max-w-xs text-[13px] leading-relaxed text-muted">
-							PDFs and images today. The file stays in memory on this device.
+							PDFs and images For Now. Others coming soon. <br />
+							தேதி பின்னர் அறிவிக்கப்படும்.
 						</p>
 						<span className="btn-primary mt-4 inline-flex h-9 items-center rounded-lg bg-pill px-4 text-[13px] font-medium text-pill-ink transition-opacity group-hover:opacity-90">
 							Choose a file
@@ -273,13 +274,14 @@ export default function Dashboard() {
 				<div className="min-w-0">
 					<p className="flex items-center gap-2 text-[13px] text-muted">
 						<span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden /> Runs in your browser. Nothing is
-						uploaded
+						uploaded to a server. 
 					</p>
 					<h1 className="font-display display-tight mt-5 max-w-[14ch] text-[44px] leading-[1.02] [overflow-wrap:break-word] text-ink sm:text-[64px] sm:leading-[0.98]">
-						Everyday file tools that never leave your device
+						Everyday Desk tools that never leave your device
 					</h1>
 					<p className="mt-6 max-w-md text-[17px] leading-relaxed text-muted">
-						Merge, split, compress, sign and convert PDFs and images, with no uploads and no account.
+						No Login/Sign-up... F#ck-It . No account Required <br />
+						Your files stay on your device.
 					</p>
 
 					<div className="relative mt-8 w-full max-w-lg">
