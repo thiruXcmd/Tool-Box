@@ -42,6 +42,9 @@
 }
 
 :root {
+	/* Which logo variant shows. Kept as tokens (not dark: classes) so the theme-switch snapshot keeps the old one while it fades. */
+	--logo-light: block;
+	--logo-dark: none;
 	/* day: graphite neutrals (a hair cool), white cards, deep coral for the one signal */
 	--bg: oklch(97.6% 0.002 265);
 	--surface: oklch(100% 0 0);
@@ -115,6 +118,8 @@
 }
 
 .dark {
+	--logo-light: none;
+	--logo-dark: block;
 	--bg: var(--night-bg);
 	--surface: var(--night-surface);
 	--surface-2: var(--night-surface-2);
