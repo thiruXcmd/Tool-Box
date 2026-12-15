@@ -30,6 +30,33 @@ export function PwaProvider({ children }) {
 			window.removeEventListener("appinstalled", onInstalled);
 		};
 	}, []);
+	// Fade away the cover index.html puts up after an update reload.
+	useEffect(() => {
+		const root = document.documentElement;
+		if (!root.classList.contains("mdt-cover")) return;
+		const raf = requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add("mdt-reveal")));
+		const done = setTimeout(() => root.classList.remove("mdt-cover", "mdt-reveal"), 400);
+		return () => {
+			cancelAnimationFrame(raf);
+			clearTimeout(done);
+		};
+	}, []);
+	// Fade the page out to its background colour, then reload into the new version.
+	const applyUpdate = useCallback(() => {
+		try {
+			sessionStorage.setItem("mdt:updating", "1");
+		} catch {}
+		if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+			updateServiceWorker(true);
+			return;
+		}
+		const cover = document.createElement("div");
+		cover.style.cssText =
+			"position:fixed;inset:0;z-index:2147483647;background:var(--bg);opacity:0;transition:opacity 220ms ease-in;pointer-events:all";
+		document.body.appendChild(cover);
+		requestAnimationFrame(() => requestAnimationFrame(() => (cover.style.opacity = "1")));
+		setTimeout(() => updateServiceWorker(true), 240);
+	}, [updateServiceWorker]);
 	useEffect(() => {
 		if (offlineReady) toast.success("Ready to work offline", "Tool Box is cached on this device.");
 	}, [offlineReady, toast]);
@@ -68,7 +95,7 @@ export function PwaProvider({ children }) {
 					>
 						<RefreshCw className="h-4 w-4 text-accent" />
 						<p className="flex-1 text-sm text-ink">A new version is available.</p>
-						<Button size="sm" variant="primary" onClick={() => updateServiceWorker(true)}>
+						<Button size="sm" variant="primary" onClick={applyUpdate}>
 							Update
 						</Button>
 						<button

@@ -12,17 +12,24 @@
 		<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-dark.png" media="(prefers-color-scheme: dark)" />
 		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 		<title>Tool Box: private, in-browser productivity tools</title>
-		<script>
-			// Apply the saved theme before first paint to avoid a light/dark flash.
-			(function () {
-				try {
-					var t = localStorage.getItem("mdt:theme") || '"system"';
-					t = JSON.parse(t);
-					var dark = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
-					if (dark) document.documentElement.classList.add("dark");
-				} catch (e) {}
-			})();
-		</script>
+		<script src="/boot.js"></script>
+		<style>
+			html.mdt-cover::after {
+				content: "";
+				position: fixed;
+				inset: 0;
+				z-index: 2147483647;
+				background: var(--bg, oklch(97.6% 0.002 265));
+				pointer-events: none;
+				transition: opacity 320ms ease-out;
+			}
+			html.dark.mdt-cover::after {
+				background: var(--bg, oklch(17% 0.004 265));
+			}
+			html.mdt-cover.mdt-reveal::after {
+				opacity: 0;
+			}
+		</style>
 	</head>
 	<body>
 		<div id="root"></div>
