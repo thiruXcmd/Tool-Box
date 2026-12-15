@@ -7,7 +7,7 @@
  * stamps) with true redaction. On top sits our own "Edit text" layer, which
  * retypes the PDF's existing text. Everything runs on this device.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	ArrowUpRight,
 	Brush,
@@ -89,13 +89,17 @@ import { outputName } from "../../../utils/format";
 import { cn, uid } from "../../../utils/cn";
 import { extractTextBlocks, fontKeyFromName, sampleColours } from "../editor/textLines";
 import { recognizePage } from "../editor/ocr";
-import { baselineOffset } from "../editor/types";
 import { SignatureDialog } from "../editor/SignatureDialog";
 import { usePdfiumEngine } from "./engine";
-import { EditTextLayer, dominantPageFont, layoutOf, missingChars, originalFontOf } from "./textEdit";
+import { EditTextLayer, dominantPageFont, elementFromBlock, layoutOf, missingChars, originalFontOf } from "./textEdit";
+import { flowDocument } from "./flow";
 import { imageFileToStamp, signatureToStamp, textStamp } from "./stamps";
 import { buildPdf } from "./exportPdf";
 import { Properties } from "./Properties";
+/** Space between page thumbnails (the new pages the flow adds are placed with it too). */
+const THUMB_GAP = 14;
+/** Space between pages, in points (scaled with the zoom): new pages the flow adds use it too. */
+const PAGE_GAP = 10;
 /** Single-tool groups sit directly in the toolbar; the rest collapse into one dropdown button. */
 const TOOL_GROUPS = [
 	{
@@ -351,7 +355,7 @@ function plugins() {
 	return [
 		createPluginRegistration(DocumentManagerPluginPackage),
 		createPluginRegistration(ViewportPluginPackage, { viewportGap: 24 }),
-		createPluginRegistration(ScrollPluginPackage, { defaultBufferSize: 2 }),
+		createPluginRegistration(ScrollPluginPackage, { defaultBufferSize: 2, defaultPageGap: PAGE_GAP }),
 		createPluginRegistration(RenderPluginPackage, {
 			withForms: true,
 			withAnnotations: false,
@@ -382,7 +386,7 @@ function plugins() {
 		createPluginRegistration(SearchPluginPackage),
 		createPluginRegistration(ThumbnailPluginPackage, {
 			width: 112,
-			gap: 14,
+			gap: THUMB_GAP,
 			labelHeight: 18,
 		}),
 		createPluginRegistration(RotatePluginPackage),
@@ -521,6 +525,7 @@ function Editor({ tool: toolInfo, initialTool, pdf, engine, documentId }) {
 	const realEdits = textEls.filter((e) => !isPristine(e));
 	const loadingBlocks = useRef(new Set());
 	const analysing = useRef(new Set());
+	const colouring = useRef(new Set());
 	const canvases = useRef(new Map());
 	const ocrAbort = useRef(null);
 	const editStart = useRef("");
@@ -535,6 +540,7 @@ function Editor({ tool: toolInfo, initialTool, pdf, engine, documentId }) {
 		setAnalyses({});
 		loadingBlocks.current.clear();
 		analysing.current.clear();
+		colouring.current.clear();
 		canvases.current.clear();
 		ocrAbort.current?.abort();
 		setOcrJob(null);
@@ -737,45 +743,37 @@ function Editor({ tool: toolInfo, initialTool, pdf, engine, documentId }) {
 		},
 		[history, documentId],
 	);
+	/** Samples the paper and ink colour of every block on a page, for text the flow moves. */
+	const ensureColours = (page) => {
+		if (!pdf.doc || colouring.current.has(page)) return;
+		colouring.current.add(page);
+		void (async () => {
+			try {
+				const canvas = await pageCanvas(page);
+				const width = (await pdf.doc.getPage(page + 1)).getViewport({ scale: 1 }).width;
+				setBlocks((m) =>
+					m[page]
+						? {
+								...m,
+								[page]: m[page].map((b) => ({ ...b, ...sampleColours(canvas, width, b) })),
+							}
+						: m,
+				);
+			} catch {}
+		})();
+	};
 	const startEditing = async (page, block) => {
-		const isOcr = block.ocrConfidence !== undefined;
-		// OCR boxes are estimates: pad more so outlined letters fall fully inside.
-		const pad = Math.max(1, block.fontSize * (isOcr ? 0.15 : 0.08));
-		const rects = block.lines.map((l) => ({
-			x: l.x - pad,
-			y: l.y - pad,
-			width: l.width + 2 * pad,
-			height: l.height + 2 * pad,
-		}));
-		const analysis = analyses[page];
-		const pageFont = isOcr ? null : analysis ? dominantPageFont(analysis, rects) : undefined;
 		const p = await pdf.doc.getPage(page + 1);
-		const { background, color } = sampleColours(await pageCanvas(page), p.getViewport({ scale: 1 }).width, block);
-		const el = {
+		const colours =
+			block.background !== undefined
+				? block
+				: sampleColours(await pageCanvas(page), p.getViewport({ scale: 1 }).width, block);
+		const el = elementFromBlock(page, block, {
 			id: uid("txt"),
-			type: "text",
-			page,
-			x: block.x,
-			y: block.baseline - baselineOffset(block.font, block.fontSize, block.lineHeight),
-			text: block.text,
-			font: pageFont ? fontKeyFromName(pageFont.name, block.font.split("-")[0]) : block.font,
-			fontSize: block.fontSize,
-			color,
-			lineHeight: block.lineHeight,
-			opacity: 1,
-			replace: {
-				rects,
-				background,
-				original: block.text,
-				blockId: block.id,
-				mixed: block.mixed,
-				ocr: block.ocrConfidence,
-			},
-			// Paragraphs re-wrap; single lines grow sideways like the original.
-			wrapWidth: block.lines.length > 1 ? block.width + block.fontSize * 0.25 : undefined,
-			pageFont,
-			keepFont: true,
-		};
+			analysis: analyses[page],
+			background: colours.background,
+			color: colours.color,
+		});
 		el.replace.initial = snapshot(el);
 		annotScope?.deselectAnnotation();
 		// Not an undo step yet: a block that is only clicked, never changed, is dropped again
@@ -918,6 +916,139 @@ function Editor({ tool: toolInfo, initialTool, pdf, engine, documentId }) {
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
 	});
+	/* ── flow: text below a grown edit moves down, onto later (and new) pages ── */
+	const docPages = docState?.document?.pages;
+	const pageSizes = useMemo(
+		() =>
+			(docPages ?? []).map((pg) =>
+				pg.rotation % 2 === 1 ? { width: pg.size.height, height: pg.size.width } : pg.size,
+			),
+		[docPages],
+	);
+	// Layouts measure every word: keep them while the element (and the fonts read so far) are the same.
+	const layoutCache = useMemo(() => (void analyses, new WeakMap()), [analyses]);
+	const blockElCache = useMemo(() => (void analyses, new WeakMap()), [analyses]);
+	const flow = useMemo(() => {
+		const layout = (el) => {
+			let l = layoutCache.get(el);
+			if (!l) layoutCache.set(el, (l = layoutOf(el, analyses)));
+			return l;
+		};
+		const blockElement = (page, b) => {
+			let el = blockElCache.get(b);
+			if (!el)
+				blockElCache.set(
+					b,
+					(el = elementFromBlock(page, b, {
+						id: `flow-${page}-${b.id}`,
+						analysis: analyses[page],
+						background: b.background,
+						color: b.color,
+					})),
+				);
+			return el;
+		};
+		return flowDocument({
+			pageSizes,
+			blocksOf: (p) => blocks[p],
+			edits: textEls,
+			layout,
+			blockElement,
+			isPristine,
+		});
+	}, [pageSizes, blocks, textEls, analyses, layoutCache, blockElCache]);
+	// The flow reads the text of the pages it pushes into, and the colours of the text it moves.
+	useEffect(() => {
+		flow.needBlocks.forEach(ensureBlocks);
+		flow.touched.filter((p) => blocks[p]).forEach(ensureColours);
+	});
+	/** Per page: the pieces drawn on it, the original text hidden on it, and the blocks no longer clickable there. */
+	const flowByPage = useMemo(() => {
+		const m = new Map();
+		const at = (p) => {
+			if (!m.has(p)) m.set(p, { pieces: [], masks: [], hidden: new Set() });
+			return m.get(p);
+		};
+		for (const item of flow.items) {
+			item.pieces.forEach((piece, i) => at(piece.page).pieces.push({ item, piece, first: i === 0 }));
+			const home = at(item.page);
+			if (item.blockId !== undefined) home.hidden.add(item.blockId);
+			(item.el.replace?.rects ?? []).forEach((rect, i) =>
+				home.masks.push({ key: `${item.key}-${i}`, rect, background: item.el.replace.background }),
+			);
+		}
+		return m;
+	}, [flow]);
+	const EMPTY_PAGE_FLOW = { pieces: [], masks: [], hidden: new Set() };
+	const pageFlow = (p) => flowByPage.get(p) ?? EMPTY_PAGE_FLOW;
+	/** What export writes for one flowed item: its pieces, and the erasure of where it was. */
+	const overlaysOf = (item) => {
+		const { el } = item;
+		const base = {
+			type: "text",
+			x: el.x,
+			font: el.font,
+			fontSize: el.fontSize,
+			color: el.color,
+			lineHeight: el.lineHeight,
+			opacity: el.opacity,
+			pageFont: originalFontOf(el, analyses)?.res,
+			fontPage: el.page,
+		};
+		const erase = el.replace && {
+			rects: el.replace.rects,
+			background: el.replace.background,
+			shapes: el.replace.ocr !== undefined,
+		};
+		const out = item.pieces.map((pc) => ({ ...base, page: pc.page, y: pc.y, text: pc.lines.join("\n") }));
+		const home = out.find((o) => o.page === el.page);
+		if (home) home.erase = erase;
+		else if (erase) out.push({ ...base, page: el.page, y: el.y, text: "", erase });
+		return out;
+	};
+	const editLayerProps = (page) => ({
+		zoom: scale,
+		active: tool === "edit",
+		...pageFlow(page),
+		analyses,
+		selectedId: selectedTextId,
+		editingId,
+		// A block is edited from the page it belongs to, wherever the flow has moved it.
+		onBlock: (b, from = page) => void startEditing(from, b),
+		onSelect: (id) => {
+			annotScope?.deselectAnnotation();
+			setSelectedTextId(id);
+			if (tool === "edit") {
+				editStart.current = textElsRef.current.find((x) => x.id === id)?.text ?? "";
+				setEditingId(id);
+			}
+		},
+		onTextChange: (id, text) => updateText(id, { text }, false),
+		onEditEnd: endEditing,
+	});
+	/** A thumbnail's copy of a page's edited and reflowed text (not clickable). */
+	const thumbEdits = (page, thumbScale) => {
+		const f = pageFlow(page);
+		if (!f.pieces.length && !f.masks.length) return null;
+		return (
+			<span className="pointer-events-none absolute inset-0" aria-hidden="true">
+				<EditTextLayer
+					{...f}
+					zoom={thumbScale}
+					active={false}
+					blocks={[]}
+					analyses={analyses}
+					selectedId={null}
+					editingId={null}
+					onBlock={() => {}}
+					onSelect={() => {}}
+					onTextChange={() => {}}
+					onEditEnd={() => {}}
+					preview
+				/>
+			</span>
+		);
+	};
 	/* ── export ── */
 	const openExport = () => {
 		setEditingId(null);
@@ -927,26 +1058,7 @@ function Editor({ tool: toolInfo, initialTool, pdf, engine, documentId }) {
 	};
 	const runExport = () => {
 		setExportStarted(true);
-		const edits = textElsRef.current
-			.filter((el) => !isPristine(el))
-			.map((el) => ({
-				type: "text",
-				page: el.page,
-				x: el.x,
-				y: el.y,
-				text: layoutOf(el, analyses).join("\n"),
-				pageFont: originalFontOf(el, analyses)?.res,
-				font: el.font,
-				fontSize: el.fontSize,
-				color: el.color,
-				lineHeight: el.lineHeight,
-				opacity: el.opacity,
-				erase: el.replace && {
-					rects: el.replace.rects,
-					background: el.replace.background,
-					shapes: el.replace.ocr !== undefined,
-				},
-			}));
+		const edits = flow.items.filter((item) => item.changed).flatMap(overlaysOf);
 		void job.run(async ({ signal, progress }) => {
 			if (redactScope && redaction.state.pendingCount) {
 				progress(0.05, "Applying redactions");
@@ -1128,35 +1240,70 @@ function Editor({ tool: toolInfo, initialTool, pdf, engine, documentId }) {
 					<aside className="hidden w-40 shrink-0 border-r border-line bg-surface md:block" aria-label="Pages">
 						<ThumbnailsPane documentId={documentId} style={{ height: "100%" }} className="scrollbar-thin">
 							{(m) => (
-								<button
-									key={m.pageIndex}
-									onClick={() => scroll.provides?.scrollToPage({ pageNumber: m.pageIndex + 1 })}
-									className={cn(
-										"absolute left-1/2 flex -translate-x-1/2 flex-col items-center gap-1 rounded-xl p-1.5",
-										m.pageIndex === currentPage ? "bg-surface-3" : "hover:bg-surface-2",
-									)}
-									style={{
-										top: m.top,
-										height: m.wrapperHeight,
-									}}
-									aria-label={`Page ${m.pageIndex + 1}`}
-								>
-									<ThumbImg
-										documentId={documentId}
-										meta={m}
+								<Fragment key={m.pageIndex}>
+									<button
+										onClick={() => scroll.provides?.scrollToPage({ pageNumber: m.pageIndex + 1 })}
+										className={cn(
+											"absolute left-1/2 flex -translate-x-1/2 flex-col items-center gap-1 rounded-xl p-1.5",
+											m.pageIndex === currentPage ? "bg-surface-3" : "hover:bg-surface-2",
+										)}
 										style={{
-											width: m.width,
-											height: m.height,
+											top: m.top,
+											height: m.wrapperHeight,
 										}}
-										className="bg-white shadow-sm"
-										alt=""
-									/>
-									<span
-										className={cn("text-[11px]", m.pageIndex === currentPage ? "font-semibold text-ink" : "text-muted")}
+										aria-label={`Page ${m.pageIndex + 1}`}
 									>
-										{m.pageIndex + 1}
-									</span>
-								</button>
+										<span className="relative overflow-hidden" style={{ width: m.width, height: m.height }}>
+											<ThumbImg
+												documentId={documentId}
+												meta={m}
+												style={{
+													width: m.width,
+													height: m.height,
+												}}
+												className="bg-white shadow-sm"
+												alt=""
+											/>
+											{/* Edited and reflowed text, so the thumbnail matches the page. */}
+											{thumbEdits(m.pageIndex, m.width / (pageSizes[m.pageIndex]?.width || 1))}
+										</span>
+										<span
+											className={cn(
+												"text-[11px]",
+												m.pageIndex === currentPage ? "font-semibold text-ink" : "text-muted",
+											)}
+										>
+											{m.pageIndex + 1}
+										</span>
+									</button>
+									{/* Pages the flow added sit after the last one (the pane only knows the real pages). */}
+									{m.pageIndex === pageSizes.length - 1 &&
+										Array.from({ length: flow.extraPages }, (_, i) => {
+											const p = pageSizes.length + i;
+											return (
+												<button
+													key={`new-${p}`}
+													onClick={() =>
+														document
+															.querySelector(`[data-testid="new-page"][data-page="${p}"]`)
+															?.scrollIntoView({ block: "start", behavior: "smooth" })
+													}
+													className="absolute left-1/2 flex -translate-x-1/2 flex-col items-center gap-1 rounded-xl p-1.5 hover:bg-surface-2"
+													style={{ top: m.top + (i + 1) * (m.wrapperHeight + THUMB_GAP), height: m.wrapperHeight }}
+													aria-label={`Page ${p + 1} (new)`}
+													data-testid="new-page-thumb"
+												>
+													<span
+														className="relative overflow-hidden bg-white shadow-sm"
+														style={{ width: m.width, height: m.height }}
+													>
+														{thumbEdits(p, m.width / (pageSizes[pageSizes.length - 1]?.width || 1))}
+													</span>
+													<span className="text-[11px] text-muted">{p + 1} · new</span>
+												</button>
+											);
+										})}
+								</Fragment>
 							)}
 						</ThumbnailsPane>
 					</aside>
@@ -1206,31 +1353,33 @@ function Editor({ tool: toolInfo, initialTool, pdf, engine, documentId }) {
 										redact={tool === "redact"}
 										overlay={
 											<PageEditLayer pageIndex={pageIndex} active={tool === "edit"} ensure={ensureBlocks}>
-												<EditTextLayer
-													zoom={scale}
-													active={tool === "edit"}
-													blocks={pageBlocks(pageIndex)}
-													elements={textEls.filter((e) => e.page === pageIndex)}
-													analyses={analyses}
-													selectedId={selectedTextId}
-													editingId={editingId}
-													onBlock={(b) => void startEditing(pageIndex, b)}
-													onSelect={(id) => {
-														annotScope?.deselectAnnotation();
-														setSelectedTextId(id);
-														if (tool === "edit") {
-															editStart.current = textElsRef.current.find((x) => x.id === id)?.text ?? "";
-															setEditingId(id);
-														}
-													}}
-													onTextChange={(id, text) => updateText(id, { text }, false)}
-													onEditEnd={endEditing}
-												/>
+												<EditTextLayer {...editLayerProps(pageIndex)} blocks={pageBlocks(pageIndex)} />
 											</PageEditLayer>
 										}
 									/>
 								)}
 							/>
+							{/* Pages the flow added after the last one: they exist once exported, and go when they empty. */}
+							{Array.from({ length: flow.extraPages }, (_, i) => {
+								const p = pageSizes.length + i;
+								const size = pageSizes[pageSizes.length - 1];
+								return (
+									<div
+										key={`new-page-${p}`}
+										role="group"
+										aria-label={`Page ${p + 1} (new)`}
+										className="relative mx-auto mb-6 bg-white shadow-[0_0_0_1px_rgb(0_0_0/0.06),0_8px_24px_rgb(0_0_0/0.15)]"
+										style={{ width: size.width * scale, height: size.height * scale, marginTop: PAGE_GAP * scale }}
+										data-page={p}
+										data-testid="new-page"
+									>
+										<span className="pointer-events-none absolute top-0 right-full mr-2 text-[11px] whitespace-nowrap text-muted">
+											Page {p + 1} · new
+										</span>
+										<EditTextLayer {...editLayerProps(p)} blocks={[]} />
+									</div>
+								);
+							})}
 						</Viewport>
 					</GlobalPointerProvider>
 				</div>

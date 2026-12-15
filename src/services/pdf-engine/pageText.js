@@ -1057,7 +1057,7 @@ export function drawWithPageFont(page, usage, res, lines, o) {
 		pushGraphicsState(),
 		setFillingRgbColor(o.color.r, o.color.g, o.color.b),
 		beginText(),
-		setFontAndSize(res, o.fontSize),
+		setFontAndSize(o.resName ?? res, o.fontSize),
 		setCharacterSpacing(0),
 		setWordSpacing(0),
 		setCharacterSqueeze(100),

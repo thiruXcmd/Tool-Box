@@ -377,3 +377,10 @@ button:not([class*="transition-all"]),
 		letter-spacing: -0.034em;
 	}
 }
+
+/* The caret drawn while editing PDF text across pages (the real one is in an invisible box). */
+@keyframes caret-blink {
+	50% {
+		opacity: 0;
+	}
+}

@@ -280,7 +280,7 @@ export default function Dashboard() {
 						Everyday Desk tools that never leave your device
 					</h1>
 					<p className="mt-6 max-w-md text-[17px] leading-relaxed text-muted">
-						No Login/Sign-up... F#ck-It . No account Required <br />
+						No Login/Sign-up . No account Required <br />
 						Your files stay on your device.
 					</p>
 

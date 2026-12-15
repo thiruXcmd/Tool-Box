@@ -524,12 +524,31 @@ export async function analyzePage(bytes, pageIndex) {
 	if (pageIndex < 0 || pageIndex >= doc.getPageCount()) throw new PdfEngineError("INPUT", "That page does not exist.");
 	return analyzePageText(doc.getPage(pageIndex));
 }
+/**
+ * Make page `from`'s font resource `res` usable on page `to`: returns the name it has
+ * there (the same font object, so the glyph codes read on `from` still apply), or null.
+ */
+function borrowFont(from, to, res) {
+	const name = PDFName.of(res);
+	const ref = from.node.Resources()?.lookupMaybe(PDFName.of("Font"), PDFDict)?.get(name);
+	if (!ref) return null;
+	const own = to.node.Resources()?.lookupMaybe(PDFName.of("Font"), PDFDict)?.get(name);
+	if (own === ref) return res;
+	return to.node.newFontDictionary(res, ref);
+}
 export async function applyEdits(bytes, overlays, images, ctx = {}) {
 	if (overlays.length === 0) throw new PdfEngineError("INPUT", "Add something to the page first.");
 	const doc = await loadPdf(bytes);
 	const fonts = new FontCache(doc);
 	const imageById = new Map(images.map((i) => [i.id, i]));
 	const embeddedImages = new Map();
+	// Text that flowed past the last page goes onto new blank pages, the size of the last page as shown.
+	const lastTextPage = Math.max(-1, ...overlays.filter((o) => o.type === "text" && o.text.trim()).map((o) => o.page));
+	if (doc.getPageCount() > 0 && lastTextPage >= doc.getPageCount()) {
+		if (lastTextPage > doc.getPageCount() + 500) throw new PdfEngineError("INPUT", "Too many new pages.");
+		const g = geometryOf(doc.getPage(doc.getPageCount() - 1));
+		while (doc.getPageCount() <= lastTextPage) doc.addPage([g.displayWidth, g.displayHeight]);
+	}
 	const pageCount = doc.getPageCount();
 	// Before touching anything: which original fonts can be reused (they must be read while
 	// the original glyphs are still there), and can every other edit be written at all?
@@ -540,11 +559,14 @@ export async function applyEdits(bytes, overlays, images, ctx = {}) {
 	const usage = new Map();
 	const usesPageFont = new Set();
 	const erasures = new Map();
+	/** The page whose font resource a text overlay borrows (text moved from another page keeps its font). */
+	const fontPageOf = (o) => (o.fontPage >= 0 && o.fontPage < pageCount ? o.fontPage : o.page);
 	for (const o of overlays) {
 		if (o.type !== "text" || o.page < 0 || o.page >= pageCount) continue;
 		if (o.pageFont && o.text.trim() && (o.opacity ?? 1) >= 1) {
-			let u = usage.get(o.page);
-			if (!u) usage.set(o.page, (u = pageFontUsage(doc.getPage(o.page))));
+			const fp = fontPageOf(o);
+			let u = usage.get(fp);
+			if (!u) usage.set(fp, (u = pageFontUsage(doc.getPage(fp))));
 			const font = u.get(o.pageFont);
 			if (font && !missingChars(o.text, font.codes).length) usesPageFont.add(o);
 			else fontFallbacks++;
@@ -590,17 +612,22 @@ export async function applyEdits(bytes, overlays, images, ctx = {}) {
 				if (!o.text.trim()) break;
 				if (usesPageFont.has(o)) {
 					const c = hexToRgb(o.color);
-					const ok = drawWithPageFont(page, usage.get(o.page), o.pageFont, o.text.split(/\r?\n/), {
-						x: o.x,
-						baseline: o.y + baselineOffset(o.font, o.fontSize, o.lineHeight),
-						fontSize: o.fontSize,
-						lineHeight: o.lineHeight,
-						color: {
-							r: c.red,
-							g: c.green,
-							b: c.blue,
-						},
-					});
+					const fp = fontPageOf(o);
+					const resName = fp === o.page ? o.pageFont : borrowFont(doc.getPage(fp), page, o.pageFont);
+					const ok =
+						resName &&
+						drawWithPageFont(page, usage.get(fp), o.pageFont, o.text.split(/\r?\n/), {
+							resName,
+							x: o.x,
+							baseline: o.y + baselineOffset(o.font, o.fontSize, o.lineHeight),
+							fontSize: o.fontSize,
+							lineHeight: o.lineHeight,
+							color: {
+								r: c.red,
+								g: c.green,
+								b: c.blue,
+							},
+						});
 					if (ok) {
 						originalFont++;
 						break;

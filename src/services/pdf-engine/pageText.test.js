@@ -528,6 +528,51 @@ describe("editing existing text", () => {
 		const lines = after.filter((i) => i.str !== "Unrelated footer").sort((p, q) => p.baseline - q.baseline);
 		expect(lines[1].baseline - lines[0].baseline).toBeCloseTo(15, 1);
 	});
+	it("continues text onto a new page, still in the page's own font", async () => {
+		const { doc, font } = await hexToHelv();
+		const page = doc.addPage([400, 400]);
+		page.drawText("Line that flows over", {
+			x: 40,
+			y: 300,
+			size: 12,
+			font,
+		});
+		const bytes = await doc.save();
+		const [item] = await items(bytes);
+		const a = await analyzePage(bytes, 0);
+		const common = {
+			type: "text",
+			x: 40,
+			font: "helvetica",
+			fontSize: 12,
+			color: "#000000",
+			lineHeight: 1.2,
+			pageFont: a.fonts[0].res,
+			fontPage: 0,
+		};
+		const res = await applyEdits(
+			bytes,
+			[
+				// The page it came from keeps only the erasure…
+				{
+					...common,
+					page: 0,
+					y: item.baseline - 12,
+					text: "",
+					erase: { rects: [fullRect(item)], background: "#ffffff" },
+				},
+				// …and the line goes onto page 2, which doesn't exist yet.
+				{ ...common, page: 1, y: 60, text: "Line that flows over" },
+			],
+			[],
+		);
+		const loaded = await PDFDocument.load(res.bytes);
+		expect(loaded.getPageCount()).toBe(2);
+		expect(loaded.getPage(1).getSize()).toEqual({ width: 400, height: 400 });
+		expect(res.originalFont).toBe(1);
+		expect(await allText(res.bytes, 1)).toBe("");
+		expect(await allText(res.bytes, 2)).toBe("Line that flows over");
+	});
 	it("removes letters drawn as shapes (OCR edits) but keeps the box around them", async () => {
 		const doc = await PDFDocument.create();
 		const page = doc.addPage([300, 300]);
